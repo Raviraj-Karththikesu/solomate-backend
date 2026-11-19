@@ -1,0 +1,61 @@
+## .NET build outputs
+[Bb]in/
+[Oo]bj/
+artifacts/
+
+## Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## JetBrains Rider
+.idea/
+*.sln.iml
+
+## Visual Studio Code
+.vscode/
+
+## Test results and coverage
+[Tt]est[Rr]esult*/
+coverage/
+*.coverage
+*.coveragexml
+
+## NuGet
+*.nupkg
+*.snupkg
+packages/
+
+## Local configuration and secrets
+appsettings.Local.json
+appsettings.*.Local.json
+.env
+.env.*
+secrets.json
+
+## OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+## Logs
+*.log
+logs/
+
+## Temporary files
+*.tmp
+*.temp
+*.bak
+*.orig
+~$*
+temp/
+tmp/
+.connectivity-probe/
+
+## SQL Server database files
+*.mdf
+*.ldf
+*.ndf
+*.bak

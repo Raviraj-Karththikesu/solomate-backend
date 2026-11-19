@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\SoloMate.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
+</Project>
+
