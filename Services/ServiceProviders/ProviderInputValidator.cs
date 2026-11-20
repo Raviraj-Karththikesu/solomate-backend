@@ -1,0 +1,118 @@
+﻿using System.ComponentModel.DataAnnotations;
+using Solo_Mate_backend.DTOs.ServiceProviders;
+
+namespace Solo_Mate_backend.Services.ServiceProviders;
+
+public static class ProviderInputValidator
+{
+    private static List<ValidationResult> ValidateAnnotations(
+        object request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var errors = new List<ValidationResult>();
+
+        Validator.TryValidateObject(
+            request,
+            new ValidationContext(request),
+            errors,
+            validateAllProperties: true);
+
+        return errors;
+    }
+
+    public static IReadOnlyList<ValidationResult> ValidateProfileUpdate(
+        UpdateProviderProfileRequest request)
+    {
+        var errors = ValidateAnnotations(request);
+
+        if (request.BusinessName is not null &&
+            string.IsNullOrWhiteSpace(request.BusinessName))
+        {
+            errors.Add(new ValidationResult(
+                "Business name cannot be empty.",
+                new[] { nameof(request.BusinessName) }));
+        }
+
+        if (request.ExpectedVersion is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Expected version cannot be negative.",
+                new[] { nameof(request.ExpectedVersion) }));
+        }
+
+        return errors;
+    }
+
+    public static IReadOnlyList<ValidationResult> ValidateProfileSubmission(
+        SubmitProviderProfileRequest request)
+    {
+        var errors = ValidateAnnotations(request);
+
+        if (request.ExpectedVersion is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Expected version cannot be negative.",
+                new[] { nameof(request.ExpectedVersion) }));
+        }
+
+        return errors;
+    }
+
+    public static IReadOnlyList<ValidationResult> ValidateListingCreation(
+        CreateProviderListingRequest request)
+    {
+        var errors = ValidateAnnotations(request);
+
+        if (request.CategoryId == Guid.Empty)
+        {
+            errors.Add(new ValidationResult(
+                "A valid category ID is required.",
+                new[] { nameof(request.CategoryId) }));
+        }
+
+        if (request.PriceMin is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Minimum price cannot be negative.",
+                new[] { nameof(request.PriceMin) }));
+        }
+
+        if (request.PriceMax is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Maximum price cannot be negative.",
+                new[] { nameof(request.PriceMax) }));
+        }
+
+        if (request.PriceMin.HasValue &&
+            request.PriceMax.HasValue &&
+            request.PriceMin.Value > request.PriceMax.Value)
+        {
+            errors.Add(new ValidationResult(
+                "Minimum price cannot exceed maximum price.",
+                new[]
+                {
+                    nameof(request.PriceMin),
+                    nameof(request.PriceMax)
+                }));
+        }
+
+        return errors;
+    }
+
+    public static IReadOnlyList<ValidationResult> ValidateListingSubmission(
+        SubmitListingRequest request)
+    {
+        var errors = ValidateAnnotations(request);
+
+        if (request.ExpectedVersion is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Expected version cannot be negative.",
+                new[] { nameof(request.ExpectedVersion) }));
+        }
+
+        return errors;
+    }
+}
