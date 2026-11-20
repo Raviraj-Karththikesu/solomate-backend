@@ -24,7 +24,7 @@ public sealed class ProviderListingDto
 
     public string Status { get; init; } = string.Empty;
 
-    public int Version { get; init; }
+    public string Version { get; init; } = string.Empty;
 
     public string? ReviewFeedback { get; init; }
 

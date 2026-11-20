@@ -9,5 +9,5 @@ public sealed class UpdateProviderProfileRequest
     public string? Description { get; init; }
 
     [Required]
-    public int? ExpectedVersion { get; init; }
+    public string? ExpectedVersion { get; init; }
 }

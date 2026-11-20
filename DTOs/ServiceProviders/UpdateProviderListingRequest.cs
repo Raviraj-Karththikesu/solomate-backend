@@ -19,5 +19,5 @@ public sealed class UpdateProviderListingRequest
     public string? CurrencyCode { get; init; }
 
     [Required]
-    public int? ExpectedVersion { get; init; }
+    public string? ExpectedVersion { get; init; }
 }

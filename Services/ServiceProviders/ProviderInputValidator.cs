@@ -21,6 +21,36 @@ public static class ProviderInputValidator
         return errors;
     }
 
+    private static void ValidateExpectedVersion(
+        string? version,
+        List<ValidationResult> errors)
+    {
+        // Missing values are handled by RequiredAttribute.
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return;
+        }
+
+        Span<byte> bytes = stackalloc byte[8];
+
+        var valid =
+            version.Length == 12 &&
+            Convert.TryFromBase64String(
+                version, bytes, out var written) &&
+            written == 8 &&
+            string.Equals(
+                Convert.ToBase64String(bytes),
+                version,
+                StringComparison.Ordinal);
+
+        if (!valid)
+        {
+            errors.Add(new ValidationResult(
+                "Expected version must be a valid Base64-encoded 8-byte rowversion.",
+                new[] { "ExpectedVersion" }));
+        }
+    }
+
     public static IReadOnlyList<ValidationResult> ValidateProfileUpdate(
         UpdateProviderProfileRequest request)
     {
@@ -34,12 +64,7 @@ public static class ProviderInputValidator
                 new[] { nameof(request.BusinessName) }));
         }
 
-        if (request.ExpectedVersion is < 0)
-        {
-            errors.Add(new ValidationResult(
-                "Expected version cannot be negative.",
-                new[] { nameof(request.ExpectedVersion) }));
-        }
+        ValidateExpectedVersion(request.ExpectedVersion, errors);
 
         return errors;
     }
@@ -49,12 +74,7 @@ public static class ProviderInputValidator
     {
         var errors = ValidateAnnotations(request);
 
-        if (request.ExpectedVersion is < 0)
-        {
-            errors.Add(new ValidationResult(
-                "Expected version cannot be negative.",
-                new[] { nameof(request.ExpectedVersion) }));
-        }
+        ValidateExpectedVersion(request.ExpectedVersion, errors);
 
         return errors;
     }
@@ -148,12 +168,7 @@ public static class ProviderInputValidator
                 }));
         }
 
-        if (request.ExpectedVersion is < 0)
-        {
-            errors.Add(new ValidationResult(
-                "Expected version cannot be negative.",
-                new[] { nameof(request.ExpectedVersion) }));
-        }
+        ValidateExpectedVersion(request.ExpectedVersion, errors);
 
         return errors;
     }
@@ -163,12 +178,7 @@ public static class ProviderInputValidator
     {
         var errors = ValidateAnnotations(request);
 
-        if (request.ExpectedVersion is < 0)
-        {
-            errors.Add(new ValidationResult(
-                "Expected version cannot be negative.",
-                new[] { nameof(request.ExpectedVersion) }));
-        }
+        ValidateExpectedVersion(request.ExpectedVersion, errors);
 
         return errors;
     }

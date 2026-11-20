@@ -10,7 +10,7 @@ public sealed class ProviderProfileDto
 
     public string Status { get; init; } = string.Empty;
 
-    public int Version { get; init; }
+    public string Version { get; init; } = string.Empty;
 
     public IReadOnlyList<string> AllowedEditFields { get; init; }
         = Array.Empty<string>();
