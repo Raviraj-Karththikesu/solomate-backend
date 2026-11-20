@@ -101,6 +101,63 @@ public static class ProviderInputValidator
         return errors;
     }
 
+    public static IReadOnlyList<ValidationResult> ValidateListingUpdate(
+        UpdateProviderListingRequest request)
+    {
+        var errors = ValidateAnnotations(request);
+
+        if (request.CategoryId == Guid.Empty)
+        {
+            errors.Add(new ValidationResult(
+                "Category ID cannot be empty.",
+                new[] { nameof(request.CategoryId) }));
+        }
+
+        if (request.Title is not null &&
+            string.IsNullOrWhiteSpace(request.Title))
+        {
+            errors.Add(new ValidationResult(
+                "Listing title cannot be empty.",
+                new[] { nameof(request.Title) }));
+        }
+
+        if (request.PriceMin is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Minimum price cannot be negative.",
+                new[] { nameof(request.PriceMin) }));
+        }
+
+        if (request.PriceMax is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Maximum price cannot be negative.",
+                new[] { nameof(request.PriceMax) }));
+        }
+
+        if (request.PriceMin.HasValue &&
+            request.PriceMax.HasValue &&
+            request.PriceMin.Value > request.PriceMax.Value)
+        {
+            errors.Add(new ValidationResult(
+                "Minimum price cannot exceed maximum price.",
+                new[]
+                {
+                    nameof(request.PriceMin),
+                    nameof(request.PriceMax)
+                }));
+        }
+
+        if (request.ExpectedVersion is < 0)
+        {
+            errors.Add(new ValidationResult(
+                "Expected version cannot be negative.",
+                new[] { nameof(request.ExpectedVersion) }));
+        }
+
+        return errors;
+    }
+
     public static IReadOnlyList<ValidationResult> ValidateListingSubmission(
         SubmitListingRequest request)
     {
