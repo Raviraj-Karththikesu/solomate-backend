@@ -1,5 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <RestoreDisableParallel>true</RestoreDisableParallel>
-  </PropertyGroup>
-</Project>
