@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -12,7 +12,7 @@ public sealed class ConnectionResponseDto
 
     public string? ProfileImageUrl { get; init; }
 
-    public bool IsVerified { get; init; }
+    public bool EmailVerified { get; init; }
 
     public DateTime ConnectedAt { get; init; }
 

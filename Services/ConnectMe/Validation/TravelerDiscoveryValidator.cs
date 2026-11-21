@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Linq;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -24,8 +25,25 @@ public static class TravelerDiscoveryValidator
         ValidateOptionalText(
             request.Country, 100, "Country");
 
-        ValidateOptionalText(
-            request.Interest, 100, "Interest");
+        if (request.InterestIds is null)
+        {
+            throw new ValidationException(
+                "Interest IDs cannot be null.");
+        }
+
+        if (request.InterestIds.Any(
+            id => id == Guid.Empty))
+        {
+            throw new ValidationException(
+                "Invalid interest identifier.");
+        }
+
+        if (request.InterestIds.Distinct().Count()
+            != request.InterestIds.Count)
+        {
+            throw new ValidationException(
+                "Duplicate interest identifiers are not allowed.");
+        }
 
         if (request.TripId.HasValue)
         {
@@ -51,6 +69,12 @@ public static class TravelerDiscoveryValidator
         Guid currentUserId,
         Guid travelerId)
     {
+        ConnectMeValidator.ValidateId(
+            currentUserId, nameof(currentUserId));
+
+        ConnectMeValidator.ValidateId(
+            travelerId, nameof(travelerId));
+
         ConnectMeValidator.ValidateDifferentUsers(
             currentUserId, travelerId);
     }

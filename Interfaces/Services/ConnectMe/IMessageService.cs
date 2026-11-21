@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -23,19 +23,19 @@ public interface IMessageService
         ChatInboxRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task EditMessageAsync(
+    Task<MessageResponseDto> EditMessageAsync(
         Guid currentUserId,
         Guid messageId,
         EditMessageRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task DeleteForMeAsync(
+    Task<MutationResultDto> DeleteForMeAsync(
         Guid currentUserId,
         Guid messageId,
         MutationOperationRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task DeleteForEveryoneAsync(
+    Task<MutationResultDto> DeleteForEveryoneAsync(
         Guid currentUserId,
         Guid messageId,
         MutationOperationRequestDto request,
@@ -51,24 +51,29 @@ public interface IMessageService
         MarkMessagesReadRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task UpdateChatPreferencesAsync(
+    Task<ChatPreferencesResponseDto> UpdateChatPreferencesAsync(
         Guid currentUserId,
         Guid connectionId,
         UpdateChatPreferencesDto request,
         CancellationToken cancellationToken = default);
 
-    Task ClearChatAsync(
+    Task<MutationResultDto> ClearChatAsync(
         Guid currentUserId,
         Guid connectionId,
         MutationOperationRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task DeleteChatAsync(
+    Task<MutationResultDto> DeleteChatAsync(
         Guid currentUserId,
         Guid connectionId,
         MutationOperationRequestDto request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Uses SenderId and ClientMessageId as the idempotency key.
+    /// An equivalent retry returns the authorized committed result.
+    /// Reusing the key for a different request is a conflict.
+    /// </summary>
     Task<MessageResponseDto> ForwardMessageAsync(
     Guid currentUserId,
     Guid sourceMessageId,

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.ConnectMe;
@@ -15,5 +14,5 @@ public sealed class ReportTravelerRequestDto
     [StringLength(1000)]
     public string? Description { get; init; }
 
-    public List<Guid> EvidenceMessageIds { get; init; } = new();
+    public Guid? MessageId { get; init; }
 }

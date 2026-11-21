@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,10 +11,12 @@ public sealed class AttachmentAccessPolicy
 {
     private readonly IAttachmentRepository _attachmentRepository;
     private readonly IMessageRepository _messageRepository;
+    private readonly IConnectionRequestRepository _accountRepository;
 
     public AttachmentAccessPolicy(
         IAttachmentRepository attachmentRepository,
-        IMessageRepository messageRepository)
+        IMessageRepository messageRepository,
+        IConnectionRequestRepository accountRepository)
     {
         _attachmentRepository = attachmentRepository
             ?? throw new ArgumentNullException(
@@ -23,6 +25,9 @@ public sealed class AttachmentAccessPolicy
         _messageRepository = messageRepository
             ?? throw new ArgumentNullException(
                 nameof(messageRepository));
+
+        _accountRepository = accountRepository
+            ?? throw new ArgumentNullException(nameof(accountRepository));
     }
 
     public async Task ValidateAttachmentAssignmentAsync(
@@ -33,6 +38,13 @@ public sealed class AttachmentAccessPolicy
     {
         ConnectMeValidator.ValidateId(
             currentUserId, nameof(currentUserId));
+
+        if (!await _accountRepository.IsActiveTravelerAsync(
+            currentUserId, cancellationToken))
+        {
+            throw new UnauthorizedAccessException(
+                "An active traveler account is required.");
+        }
 
         ConnectMeValidator.ValidateId(
             connectionId, nameof(connectionId));
@@ -123,6 +135,13 @@ public sealed class AttachmentAccessPolicy
     {
         ConnectMeValidator.ValidateId(
             currentUserId, nameof(currentUserId));
+
+        if (!await _accountRepository.IsActiveTravelerAsync(
+            currentUserId, cancellationToken))
+        {
+            throw new UnauthorizedAccessException(
+                "An active traveler account is required.");
+        }
 
         ConnectMeValidator.ValidateId(
             attachmentId, nameof(attachmentId));

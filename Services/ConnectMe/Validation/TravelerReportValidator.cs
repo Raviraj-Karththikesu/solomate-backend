@@ -1,5 +1,4 @@
-﻿using System;
-using System.Linq;
+using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -12,6 +11,9 @@ public static class TravelerReportValidator
         ReportTravelerRequestDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        ConnectMeValidator.ValidateId(
+            currentUserId, nameof(currentUserId));
 
         ConnectMeValidator.ValidateId(
             request.TravelerId,
@@ -33,24 +35,11 @@ public static class TravelerReportValidator
                 "Report description cannot exceed 1000 characters.");
         }
 
-        if (request.EvidenceMessageIds == null)
+        if (request.MessageId.HasValue)
         {
-            throw new ValidationException(
-                "Evidence message list cannot be null.");
-        }
-
-        if (request.EvidenceMessageIds.Any(
-            id => id == Guid.Empty))
-        {
-            throw new ValidationException(
-                "Invalid evidence message identifier.");
-        }
-
-        if (request.EvidenceMessageIds.Distinct().Count()
-            != request.EvidenceMessageIds.Count)
-        {
-            throw new ValidationException(
-                "Duplicate evidence messages are not allowed.");
+            ConnectMeValidator.ValidateId(
+                request.MessageId,
+                nameof(request.MessageId));
         }
     }
 }

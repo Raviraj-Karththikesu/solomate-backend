@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.ConnectMe;
@@ -11,8 +12,7 @@ public sealed class TravelerSearchRequestDto
     [StringLength(100)]
     public string? Country { get; init; }
 
-    [StringLength(100)]
-    public string? Interest { get; init; }
+    public List<Guid> InterestIds { get; init; } = new();
 
     public Guid? TripId { get; init; }
 

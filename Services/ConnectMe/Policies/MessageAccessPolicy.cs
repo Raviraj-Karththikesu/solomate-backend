@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,12 +11,17 @@ namespace Solo_Mate_backend.Services.ConnectMe.Policies;
 public sealed class MessageAccessPolicy
 {
     private readonly IMessageRepository _repository;
+    private readonly IConnectionRequestRepository _accountRepository;
 
     public MessageAccessPolicy(
-        IMessageRepository repository)
+        IMessageRepository repository,
+        IConnectionRequestRepository accountRepository)
     {
         _repository = repository
             ?? throw new ArgumentNullException(nameof(repository));
+
+        _accountRepository = accountRepository
+            ?? throw new ArgumentNullException(nameof(accountRepository));
     }
 
     public async Task ValidateSendAccessAsync(
@@ -26,6 +31,13 @@ public sealed class MessageAccessPolicy
     {
         MessagePayloadValidator.ValidateSendMessage(
             currentUserId, request);
+
+        if (!await _accountRepository.IsActiveTravelerAsync(
+            currentUserId, cancellationToken))
+        {
+            throw new UnauthorizedAccessException(
+                "An active traveler account is required.");
+        }
 
         Guid connectionId = request.ConnectionId!.Value;
 
