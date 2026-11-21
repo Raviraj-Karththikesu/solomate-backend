@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
+using Solo_Mate_backend.DTOs.ConnectMe;
 using Solo_Mate_backend.Interfaces.Repositories.ConnectMe;
 
 namespace Solo_Mate_backend.Services.ConnectMe.Policies;
@@ -81,6 +82,29 @@ public sealed class MutationOperationPolicy
         {
             throw new InvalidOperationException(
                 "The operation ID was already used for a different request.");
+        }
+
+        MutationResultDto? result =
+            await _repository.GetAuthorizedCommittedResultAsync(
+                currentUserId,
+                operationId,
+                requestHash,
+                cancellationToken);
+
+        if (result is null)
+        {
+            throw new InvalidOperationException(
+                "The operation has no authorized committed result.");
+        }
+
+        if (result.OperationId != operationId ||
+            result.ConnectionId == Guid.Empty ||
+            result.CompletedAt == default ||
+            result.CompletedAt.Kind != DateTimeKind.Utc ||
+            string.IsNullOrWhiteSpace(result.OperationType))
+        {
+            throw new InvalidOperationException(
+                "The committed operation result is invalid.");
         }
 
         return true;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -20,7 +20,7 @@ public static class ChatPreferencesValidator
             connectionId, nameof(connectionId));
 
         ConnectMeValidator.ValidateVersion(
-            request.Version);
+            request.ExpectedVersion);
 
         if (!request.IsPinned.HasValue &&
             !request.IsMuted.HasValue &&

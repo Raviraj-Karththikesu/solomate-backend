@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -28,7 +28,7 @@ public static class MessageMutationValidator
             isHiddenForCurrentUser);
 
         ConnectMeValidator.ValidateVersion(
-            request.Version);
+            request.ExpectedVersion);
 
         ConnectMeValidator.ValidateMessageText(
             request.Content);
