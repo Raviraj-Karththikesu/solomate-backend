@@ -1,7 +1,4 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
-using System.Threading;
-using System.Threading.Tasks;
+﻿using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.TripPlanning;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
@@ -11,6 +8,15 @@ namespace Solo_Mate_backend.Services;
 public sealed class TripService : ITripService
 {
     private readonly ITripRepository _tripRepository;
+
+    private static readonly string[] AllowedStatuses =
+    {
+        "Draft",
+        "Saved",
+        "InProgress",
+        "Completed",
+        "Cancelled"
+    };
 
     public TripService(ITripRepository tripRepository)
     {
@@ -32,9 +38,20 @@ public sealed class TripService : ITripService
             new ValidationContext(query),
             validateAllProperties: true);
 
+        string? status = NormalizeStatus(query.Status);
+
+        var normalizedQuery = new TripListQuery
+        {
+            Status = status,
+
+            Page = query.Page,
+
+            PageSize = query.PageSize
+        };
+
         return _tripRepository.GetByUserIdAsync(
             userId,
-            query,
+            normalizedQuery,
             cancellationToken);
     }
 
@@ -55,6 +72,30 @@ public sealed class TripService : ITripService
             tripId,
             userId,
             cancellationToken);
+    }
+
+    private static string? NormalizeStatus(
+        string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return null;
+        }
+
+        string? matchedStatus =
+            AllowedStatuses.FirstOrDefault(s =>
+                string.Equals(
+                    s,
+                    status.Trim(),
+                    StringComparison.OrdinalIgnoreCase));
+
+        if (matchedStatus is null)
+        {
+            throw new ValidationException(
+                "Invalid trip status.");
+        }
+
+        return matchedStatus;
     }
 
     private static void ValidateUserId(Guid userId)
