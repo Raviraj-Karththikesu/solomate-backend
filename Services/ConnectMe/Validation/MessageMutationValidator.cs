@@ -1,0 +1,96 @@
+﻿using System;
+using System.ComponentModel.DataAnnotations;
+using Solo_Mate_backend.DTOs.ConnectMe;
+
+namespace Solo_Mate_backend.Services.ConnectMe.Validation;
+
+public static class MessageMutationValidator
+{
+    public static void ValidateEditMessage(
+        Guid currentUserId,
+        Guid messageId,
+        Guid senderId,
+        string messageKind,
+        bool isDeletedForEveryone,
+        bool isHiddenForCurrentUser,
+        EditMessageRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ConnectMeValidator.ValidateId(
+            messageId, nameof(messageId));
+
+        ChatAccessValidator.ValidateMessageOwnership(
+            currentUserId, senderId);
+
+        ChatAccessValidator.ValidateMessageVisibility(
+            isDeletedForEveryone,
+            isHiddenForCurrentUser);
+
+        ConnectMeValidator.ValidateVersion(
+            request.Version);
+
+        ConnectMeValidator.ValidateMessageText(
+            request.Content);
+
+        if (!string.Equals(
+            messageKind,
+            "Text",
+            StringComparison.Ordinal))
+        {
+            throw new ValidationException(
+                "Only text messages can be edited.");
+        }
+    }
+
+    public static void ValidateDeleteForMe(
+        Guid currentUserId,
+        Guid messageId,
+        MutationOperationRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ConnectMeValidator.ValidateId(
+            currentUserId, nameof(currentUserId));
+
+        ConnectMeValidator.ValidateId(
+            messageId, nameof(messageId));
+
+        ConnectMeValidator.ValidateOperationId(
+            request.OperationId);
+    }
+
+    public static void ValidateDeleteForEveryone(
+        Guid currentUserId,
+        Guid messageId,
+        Guid senderId,
+        MutationOperationRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ValidateDeleteForMe(
+            currentUserId,
+            messageId,
+            request);
+
+        ChatAccessValidator.ValidateMessageOwnership(
+            currentUserId, senderId);
+    }
+
+    public static void ValidateChatMutation(
+        Guid currentUserId,
+        Guid connectionId,
+        MutationOperationRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ConnectMeValidator.ValidateId(
+            currentUserId, nameof(currentUserId));
+
+        ConnectMeValidator.ValidateId(
+            connectionId, nameof(connectionId));
+
+        ConnectMeValidator.ValidateOperationId(
+            request.OperationId);
+    }
+}

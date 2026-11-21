@@ -38,4 +38,6 @@ public sealed class MessageResponseDto
     public bool IsDeleted { get; init; }
 
     public byte[] Version { get; init; } = [];
+
+    public bool IsForwarded { get; init; }
 }

@@ -8,7 +8,7 @@ namespace Solo_Mate_backend.Interfaces.Services.ConnectMe;
 
 public interface IConnectMeService
 {
-    Task<IReadOnlyList<TravelerDiscoveryDto>> DiscoverTravelersAsync(
+    Task<TravelerDiscoveryPageDto> DiscoverTravelersAsync(
         Guid currentUserId,
         TravelerSearchRequestDto request,
         CancellationToken cancellationToken = default);

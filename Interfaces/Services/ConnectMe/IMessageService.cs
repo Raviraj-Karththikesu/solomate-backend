@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -13,14 +12,15 @@ public interface IMessageService
         SendMessageRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<MessageResponseDto>> GetMessagesAsync(
+    Task<MessageHistoryPageDto> GetMessagesAsync(
         Guid currentUserId,
         Guid connectionId,
         MessageHistoryRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<ChatInboxDto>> GetInboxAsync(
+    Task<ChatInboxPageDto> GetInboxAsync(
         Guid currentUserId,
+        ChatInboxRequestDto request,
         CancellationToken cancellationToken = default);
 
     Task EditMessageAsync(
@@ -68,4 +68,16 @@ public interface IMessageService
         Guid connectionId,
         MutationOperationRequestDto request,
         CancellationToken cancellationToken = default);
+
+    Task<MessageResponseDto> ForwardMessageAsync(
+    Guid currentUserId,
+    Guid sourceMessageId,
+    ForwardMessageRequestDto request,
+    CancellationToken cancellationToken = default);
+    Task<ChangeFeedPageDto> GetChangesAsync(
+        Guid currentUserId,
+        Guid connectionId,
+        ChangeFeedRequestDto request,
+        CancellationToken cancellationToken = default);
+
 }

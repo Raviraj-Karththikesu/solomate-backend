@@ -21,9 +21,8 @@ public sealed class TravelerSearchRequestDto
     [Range(0, 100)]
     public int? MinimumMatchPercentage { get; init; }
 
-    [Range(1, int.MaxValue)]
-    public int PageNumber { get; init; } = 1;
+    public string? Cursor { get; init; }
 
     [Range(1, 50)]
-    public int PageSize { get; init; } = 20;
+    public int Limit { get; init; } = 20;
 }
