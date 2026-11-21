@@ -159,7 +159,10 @@ public sealed class ProviderController : ControllerBase
             userId, cancellationToken) is null)
             return Forbid();
 
-        if (page < 1 || pageSize < 1 || pageSize > 100)
+        if (page < 1 ||
+            pageSize < 1 ||
+            pageSize > 100 ||
+            ((long)page - 1) * pageSize > int.MaxValue)
             return BadRequest("Invalid pagination parameters.");
 
         var listings = await _listingService.GetOwnListingsAsync(

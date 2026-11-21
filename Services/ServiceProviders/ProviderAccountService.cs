@@ -29,7 +29,7 @@ public sealed class ProviderAccountService
             cancellationToken);
 
         if (user is null ||
-            !ProviderAccessRules.IsActiveServiceProvider(user))
+            !ProviderAccessRules.CanManageOwnedResource(user, authenticatedUserId))
         {
             return null;
         }
