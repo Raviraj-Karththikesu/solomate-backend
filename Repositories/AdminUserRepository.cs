@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.Administration;
@@ -146,7 +146,7 @@ public sealed class AdminUserRepository
             IsEmailVerified = user.IsEmailVerified,
             CreatedAt = user.CreatedAt,
             UpdatedAt = user.UpdatedAt,
-            RowVersion = user.RowVersion
+            Version = user.RowVersion
         };
     }
 }

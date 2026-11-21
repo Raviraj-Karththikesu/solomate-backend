@@ -1,4 +1,4 @@
-﻿
+
 namespace Solo_Mate_backend.DTOs.Administration;
 
 public sealed class UserAdminDto
@@ -19,6 +19,6 @@ public sealed class UserAdminDto
 
     public DateTime? UpdatedAt { get; init; }
 
-    public byte[] RowVersion { get; init; }
+    public byte[] Version { get; init; }
         = Array.Empty<byte>();
 }

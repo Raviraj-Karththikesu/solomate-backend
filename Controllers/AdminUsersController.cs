@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
@@ -11,7 +11,7 @@ namespace Solo_Mate_backend.Controllers;
 [NonController]
 [ApiController]
 [Route("api/v1/admin/users")]
-[Authorize(Roles = nameof(UserRole.SystemAdministrator))]
+[Authorize(Roles = "SYSTEM_ADMINISTRATOR")]
 public sealed class AdminUsersController : ControllerBase
 {
     private readonly IAdminUserService _service;
