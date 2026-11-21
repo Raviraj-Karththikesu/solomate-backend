@@ -1,4 +1,3 @@
-﻿
 namespace Solo_Mate_backend.DTOs.Administration;
 
 public sealed class DecisionDto
@@ -15,5 +14,5 @@ public sealed class DecisionDto
 
     public DateTime DecidedAt { get; init; }
 
-    public required byte[] RowVersion { get; init; }
+    public required byte[] Version { get; init; }
 }

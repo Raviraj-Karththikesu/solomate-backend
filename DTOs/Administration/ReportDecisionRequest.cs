@@ -1,4 +1,3 @@
-﻿
 using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.Administration;
@@ -11,6 +10,7 @@ public sealed class ReportDecisionRequest
         = string.Empty;
 
     [Required]
+    [StringLength(1000)]
     public string Reason { get; init; }
         = string.Empty;
 

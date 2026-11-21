@@ -1,4 +1,3 @@
-﻿
 namespace Solo_Mate_backend.DTOs.Administration;
 
 public sealed class AuthorizedReportDto
@@ -16,6 +15,9 @@ public sealed class AuthorizedReportDto
 
     public DateTime CreatedAt { get; init; }
 
+    // Singular evidence reference from the shared Report; not a chat access grant.
+    public Guid? MessageId { get; init; }
+
     public string? PermittedEvidenceSummary { get; init; }
 
     public IReadOnlyList<RestrictedReportEvidenceDto>
@@ -23,5 +25,5 @@ public sealed class AuthorizedReportDto
     { get; init; }
         = Array.Empty<RestrictedReportEvidenceDto>();
 
-    public required byte[] RowVersion { get; init; }
+    public required byte[] Version { get; init; }
 }
