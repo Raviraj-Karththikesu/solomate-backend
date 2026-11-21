@@ -18,4 +18,7 @@ public sealed class UserAdminDto
     public DateTime CreatedAt { get; init; }
 
     public DateTime? UpdatedAt { get; init; }
+
+    public byte[] RowVersion { get; init; }
+        = Array.Empty<byte>();
 }

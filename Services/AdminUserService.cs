@@ -18,29 +18,53 @@ public sealed class AdminUserService
     }
 
     public async Task<PagedResult<UserSummary>> GetUsersAsync(
-        string? search,
-        int page,
-        int pageSize,
+        AdminUserListQuery filter,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1)
+        ArgumentNullException.ThrowIfNull(filter);
+
+        if (filter.Page < 1)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(page),
+                nameof(filter.Page),
                 "Page must be greater than zero.");
         }
 
-        if (pageSize < 1 || pageSize > 100)
+        if (filter.PageSize < 1 ||
+            filter.PageSize > 100)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(pageSize),
+                nameof(filter.PageSize),
                 "Page size must be between 1 and 100.");
         }
 
+        if (filter.Role.HasValue &&
+            !Enum.IsDefined(filter.Role.Value))
+        {
+            throw new ArgumentException(
+                "Invalid user role.",
+                nameof(filter.Role));
+        }
+
+        if (filter.Sort is not ("newest" or "oldest"))
+        {
+            throw new ArgumentException(
+                "Invalid sorting option.",
+                nameof(filter.Sort));
+        }
+
+        var validatedFilter = new AdminUserListQuery
+        {
+            Search = filter.Search?.Trim(),
+            Role = filter.Role,
+            IsActive = filter.IsActive,
+            Sort = filter.Sort,
+            Page = filter.Page,
+            PageSize = filter.PageSize
+        };
+
         return await _repository.GetUsersAsync(
-            search?.Trim(),
-            page,
-            pageSize,
+            validatedFilter,
             cancellationToken);
     }
 
@@ -61,7 +85,8 @@ public sealed class AdminUserService
 
         if (user is null)
         {
-            throw new NotFoundException("User not found.");
+            throw new NotFoundException(
+                "User not found.");
         }
 
         return user;

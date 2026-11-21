@@ -14,53 +14,78 @@ public sealed class AdminUserRepository
     public AdminUserRepository(AppDbContext context)
     {
         _context = context;
-    }
-
-    public async Task<PagedResult<UserSummary>> GetUsersAsync(
-        string? search,
-        int page,
-        int pageSize,
+    }public async Task<PagedResult<UserSummary>> GetUsersAsync(
+        AdminUserListQuery filter,
         CancellationToken cancellationToken = default)
     {
-        if (page < 1)
-            throw new ArgumentOutOfRangeException(nameof(page));
+        ArgumentNullException.ThrowIfNull(filter);
 
-        if (pageSize < 1)
-            throw new ArgumentOutOfRangeException(nameof(pageSize));
+        if (filter.Page < 1)
+            throw new ArgumentOutOfRangeException(
+                nameof(filter.Page));
 
-        var query = _context.Users
-            .AsNoTracking()
-            .AsQueryable();
+        if (filter.PageSize < 1 || filter.PageSize > 100)
+            throw new ArgumentOutOfRangeException(
+                nameof(filter.PageSize));
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (filter.Sort is not ("newest" or "oldest"))
+            throw new ArgumentException(
+                "Invalid sorting option.",
+                nameof(filter.Sort));
+
+        var query = _context.Users.AsNoTracking();
+
+        // Search by full name
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var keyword = search.Trim();
+            var keyword = filter.Search.Trim();
 
             query = query.Where(user =>
                 user.FullName.Contains(keyword));
         }
 
-        var totalCount = await query
-            .CountAsync(cancellationToken);
+        // Filter by user role
+        if (filter.Role.HasValue)
+        {
+            query = query.Where(user =>
+                user.Role == filter.Role.Value);
+        }
 
-        var offset = ((long)page - 1) * pageSize;
+        // Filter by account status
+        if (filter.IsActive.HasValue)
+        {
+            query = query.Where(user =>
+                user.IsActive == filter.IsActive.Value);
+        }
+
+        var totalCount = await query.CountAsync(
+            cancellationToken);
+
+        // Sorting
+        var orderedQuery = filter.Sort == "oldest"
+            ? query.OrderBy(user => user.CreatedAt)
+                .ThenBy(user => user.UserId)
+            : query.OrderByDescending(user => user.CreatedAt)
+                .ThenBy(user => user.UserId);
+
+        // Pagination
+        var offset = ((long)filter.Page - 1)
+            * filter.PageSize;
 
         if (offset >= totalCount)
         {
             return new PagedResult<UserSummary>
             {
                 Items = Array.Empty<UserSummary>(),
-                Page = page,
-                PageSize = pageSize,
+                Page = filter.Page,
+                PageSize = filter.PageSize,
                 TotalCount = totalCount
             };
         }
 
-        var records = await query
-            .OrderByDescending(user => user.CreatedAt)
-            .ThenBy(user => user.UserId)
+        var records = await orderedQuery
             .Skip((int)offset)
-            .Take(pageSize)
+            .Take(filter.PageSize)
             .Select(user => new
             {
                 user.UserId,
@@ -83,8 +108,8 @@ public sealed class AdminUserRepository
         return new PagedResult<UserSummary>
         {
             Items = users,
-            Page = page,
-            PageSize = pageSize,
+            Page = filter.Page,
+            PageSize = filter.PageSize,
             TotalCount = totalCount
         };
     }
@@ -104,7 +129,8 @@ public sealed class AdminUserRepository
                 user.IsActive,
                 user.IsEmailVerified,
                 user.CreatedAt,
-                user.UpdatedAt
+                user.UpdatedAt,
+                user.RowVersion
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -119,7 +145,8 @@ public sealed class AdminUserRepository
             IsActive = user.IsActive,
             IsEmailVerified = user.IsEmailVerified,
             CreatedAt = user.CreatedAt,
-            UpdatedAt = user.UpdatedAt
+            UpdatedAt = user.UpdatedAt,
+            RowVersion = user.RowVersion
         };
     }
 }

@@ -1,5 +1,4 @@
 ﻿
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
@@ -26,15 +25,11 @@ public sealed class AdminUsersController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<
         ApiResponse<PagedResult<UserSummary>>>> GetUsers(
-        [FromQuery] string? search = null,
-        [FromQuery, Range(1, int.MaxValue)] int page = 1,
-        [FromQuery, Range(1, 100)] int pageSize = 20,
-        CancellationToken cancellationToken = default)
+        [FromQuery] AdminUserListQuery filter,
+        CancellationToken cancellationToken)
     {
         var users = await _service.GetUsersAsync(
-            search,
-            page,
-            pageSize,
+            filter,
             cancellationToken);
 
         return Ok(

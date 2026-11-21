@@ -15,5 +15,7 @@ public sealed class UserStatusRequest
         = string.Empty;
 
     [Required]
-    public int? ExpectedVersion { get; init; }
+    [MinLength(8)]
+    [MaxLength(8)]
+    public byte[]? ExpectedVersion { get; init; }
 }

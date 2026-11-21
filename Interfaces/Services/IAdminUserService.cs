@@ -6,9 +6,7 @@ namespace Solo_Mate_backend.Interfaces.Services;
 public interface IAdminUserService
 {
     Task<PagedResult<UserSummary>> GetUsersAsync(
-        string? search,
-        int page,
-        int pageSize,
+        AdminUserListQuery filter,
         CancellationToken cancellationToken = default);
 
     Task<UserAdminDto> GetUserByIdAsync(
