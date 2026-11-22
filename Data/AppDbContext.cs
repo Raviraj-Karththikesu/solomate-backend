@@ -58,6 +58,26 @@ public class AppDbContext : DbContext
 
     public DbSet<DiscoveryPreference> DiscoveryPreferences => Set<DiscoveryPreference>();
 
+    public DbSet<ConnectionRequest> ConnectionRequests => Set<ConnectionRequest>();
+
+    public DbSet<Connection> Connections => Set<Connection>();
+
+    public DbSet<Message> Messages => Set<Message>();
+
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+
+    public DbSet<MessageReceipt> MessageReceipts => Set<MessageReceipt>();
+
+    public DbSet<Block> Blocks => Set<Block>();
+
+    public DbSet<ConversationPreference> ConversationPreferences => Set<ConversationPreference>();
+
+    public DbSet<MessageVisibility> MessageVisibilities => Set<MessageVisibility>();
+
+    public DbSet<MutationOperation> MutationOperations => Set<MutationOperation>();
+
+    public DbSet<ChangeFeed> ChangeFeeds => Set<ChangeFeed>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -84,5 +104,15 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new PersonalEmergencyContactConfiguration());
         modelBuilder.ApplyConfiguration(new SavedPlaceConfiguration());
         modelBuilder.ApplyConfiguration(new DiscoveryPreferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new ConnectionRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new ConnectionConfiguration());
+        modelBuilder.ApplyConfiguration(new MessageConfiguration());
+        modelBuilder.ApplyConfiguration(new AttachmentConfiguration());
+        modelBuilder.ApplyConfiguration(new MessageReceiptConfiguration());
+        modelBuilder.ApplyConfiguration(new BlockConfiguration());
+        modelBuilder.ApplyConfiguration(new ConversationPreferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new MessageVisibilityConfiguration());
+        modelBuilder.ApplyConfiguration(new MutationOperationConfiguration());
+        modelBuilder.ApplyConfiguration(new ChangeFeedConfiguration());
     }
 }
