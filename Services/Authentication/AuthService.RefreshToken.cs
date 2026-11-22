@@ -6,7 +6,7 @@ namespace Solo_Mate_backend.Services.Authentication;
 
 public sealed partial class AuthService
 {
-    private async Task<RefreshRotationResult>
+    private async Task<AuthResponseDto>
         RotateRefreshTokenInternalAsync(
             RefreshTokenRequestDto request,
             CancellationToken cancellationToken)
@@ -45,7 +45,7 @@ public sealed partial class AuthService
 
         try
         {
-            var rotationResult = await ExecuteRefreshTransactionWithRetryAsync<RefreshRotationResult?>(
+            var rotationResult = await ExecuteRefreshTransactionWithRetryAsync<AuthResponseDto?>(
                 async transactionCancellationToken =>
                 {
                     var existingSession =
@@ -191,31 +191,9 @@ public sealed partial class AuthService
                         AuthConstants.AuditResults.Success,
                         transactionCancellationToken);
 
-                    return new RefreshRotationResult
-                    {
-                        UserId = user.UserId,
-
-                        FullName = user.FullName,
-
-                        Email = user.Email,
-
-                        Role = canonicalRole,
-
-                        IsEmailVerified =
-                            user.IsEmailVerified,
-
-                        SessionId =
-                            replacementSession.SessionId,
-
-                        TokenFamilyId =
-                            replacementSession.TokenFamilyId,
-
-                        RefreshToken =
-                            replacementToken,
-
-                        RefreshTokenExpiresAt =
-                            replacementSession.ExpiresAt
-                    };
+                    var access = _jwtService.GenerateAccessToken(user, replacementSession.TokenFamilyId);
+                    return CreateSessionResponse(user, canonicalRole, access,
+                        replacementToken, replacementSession.ExpiresAt);
                 },
                 cancellationToken);
 
@@ -273,27 +251,5 @@ public sealed partial class AuthService
                 throw AuthServiceException.ConcurrencyConflict();
             }
         }
-    }
-
-    private sealed class RefreshRotationResult
-    {
-        public required Guid UserId { get; init; }
-
-        public required string FullName { get; init; }
-
-        public required string Email { get; init; }
-
-        public required string Role { get; init; }
-
-        public required bool IsEmailVerified { get; init; }
-
-        public required Guid SessionId { get; init; }
-
-        public required Guid TokenFamilyId { get; init; }
-
-        public required string RefreshToken { get; init; }
-
-        public required DateTime RefreshTokenExpiresAt
-            { get; init; }
     }
 }

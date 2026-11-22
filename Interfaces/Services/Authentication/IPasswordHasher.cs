@@ -2,6 +2,8 @@
 
 public interface IPasswordHasher
 {
+    string DummyPasswordHash { get; }
+
     string HashPassword(string password);
 
     bool VerifyPassword(
