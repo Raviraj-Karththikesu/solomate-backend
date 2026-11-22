@@ -120,31 +120,36 @@ public sealed class ProfileRepository
 
         try
         {
-            await _dbContext.SaveChangesAsync(
-                cancellationToken);
-        }
-        catch (DbUpdateException exception)
-            when (exception.InnerException is SqlException sql &&
-                  sql.Number is 2601 or 2627)
-        {
-            await transaction.RollbackAsync(
-                CancellationToken.None);
+            try
+            {
+                await _dbContext.SaveChangesAsync(
+                    cancellationToken);
+            }
+            catch (DbUpdateException exception)
+                when (exception.InnerException is SqlException sql &&
+                      sql.Number is 2601 or 2627)
+            {
+                await transaction.RollbackAsync(
+                    CancellationToken.None);
 
-            _dbContext.Entry(profile).State =
-                EntityState.Detached;
+                return new ProfileWriteResult(
+                    ProfileWriteStatus.Conflict,
+                    null);
+            }
+
+            var response = Map(identity, profile);
+
+            await transaction.CommitAsync(cancellationToken);
 
             return new ProfileWriteResult(
-                ProfileWriteStatus.Conflict,
-                null);
+                ProfileWriteStatus.Created,
+                response);
         }
-
-        var response = Map(identity, profile);
-
-        await transaction.CommitAsync(cancellationToken);
-
-        return new ProfileWriteResult(
-            ProfileWriteStatus.Created,
-            response);
+        finally
+        {
+            _dbContext.Entry(profile).State =
+                EntityState.Detached;
+        }
     }
 
     public async Task<ProfileWriteResult> UpdateProfileAsync(
@@ -183,7 +188,10 @@ public sealed class ProfileRepository
                 null);
         }
 
+        // Read fresh persisted state rather than reusing
+        // a previously tracked Profile instance.
         var profile = await _dbContext.Profiles
+            .AsNoTracking()
             .SingleOrDefaultAsync(
                 item => item.UserId == userId,
                 cancellationToken);
@@ -198,61 +206,62 @@ public sealed class ProfileRepository
         if (!profile.RowVersion.SequenceEqual(
                 expectedRowVersion))
         {
-            _dbContext.Entry(profile).State =
-                EntityState.Detached;
-
             return new ProfileWriteResult(
                 ProfileWriteStatus.Conflict,
                 null);
         }
 
-        var entry = _dbContext.Entry(profile);
-
-        entry.Property(item => item.RowVersion)
-            .OriginalValue = expectedRowVersion.ToArray();
-
-        profile.DisplayName = displayName;
-        profile.CountryCode = countryCode;
-        profile.City = city;
-        profile.Bio = bio;
-
-        var now = DateTimeOffset.UtcNow;
-
-        profile.UpdatedAtUtc =
-            now >= profile.UpdatedAtUtc
-                ? now
-                : profile.UpdatedAtUtc;
-
-        // Force an UPDATE even when all submitted values
-        // are identical, preserving concurrency enforcement.
-
-        entry.Property(item => item.UpdatedAtUtc)
-            .IsModified = true;
+        var entry = _dbContext.Profiles.Attach(profile);
 
         try
         {
-            await _dbContext.SaveChangesAsync(
-                cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await transaction.RollbackAsync(
-                CancellationToken.None);
+            entry.Property(item => item.RowVersion)
+                .OriginalValue = expectedRowVersion.ToArray();
 
-            entry.State = EntityState.Detached;
+            profile.DisplayName = displayName;
+            profile.CountryCode = countryCode;
+            profile.City = city;
+            profile.Bio = bio;
+
+            var now = DateTimeOffset.UtcNow;
+
+            profile.UpdatedAtUtc =
+                now >= profile.UpdatedAtUtc
+                    ? now
+                    : profile.UpdatedAtUtc;
+
+            // Enforce optimistic concurrency even when
+            // all submitted values are unchanged.
+            entry.Property(item => item.UpdatedAtUtc)
+                .IsModified = true;
+
+            try
+            {
+                await _dbContext.SaveChangesAsync(
+                    cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await transaction.RollbackAsync(
+                    CancellationToken.None);
+
+                return new ProfileWriteResult(
+                    ProfileWriteStatus.Conflict,
+                    null);
+            }
+
+            var response = Map(identity, profile);
+
+            await transaction.CommitAsync(cancellationToken);
 
             return new ProfileWriteResult(
-                ProfileWriteStatus.Conflict,
-                null);
+                ProfileWriteStatus.Updated,
+                response);
         }
-
-        var response = Map(identity, profile);
-
-        await transaction.CommitAsync(cancellationToken);
-
-        return new ProfileWriteResult(
-            ProfileWriteStatus.Updated,
-            response);
+        finally
+        {
+            entry.State = EntityState.Detached;
+        }
     }
 
     private static ProfileResponse Map(

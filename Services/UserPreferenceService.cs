@@ -24,6 +24,28 @@ public sealed class UserPreferenceService
 
     // GET EXISTING PERSISTED PREFERENCES
 
+    public async Task<bool> GetHelpingModeEnabledAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        ProfileServiceValidation.EnsureOwner(userId);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var enabled = await _preferenceRepository
+            .GetHelpingModeEnabledAsync(
+                userId,
+                cancellationToken);
+
+        if (!enabled.HasValue)
+        {
+            throw new NotFoundException(
+                "Traveler account not found.");
+        }
+
+        return enabled.Value;
+    }
+
     public async Task<UserPreferenceResponse> GetPreferencesAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

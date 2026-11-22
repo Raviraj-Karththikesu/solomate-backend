@@ -18,6 +18,23 @@ public sealed class UserPreferenceRepository
         _dbContext = dbContext;
     }
 
+    public Task<bool?> GetHelpingModeEnabledAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return ProfileOwnerAccess
+            .EligibleTravelers(_dbContext, userId)
+            .Select(user => (bool?)(
+                _dbContext.UserPreferences
+                    .AsNoTracking()
+                    .Where(preference =>
+                        preference.UserId == user.UserId)
+                    .Select(preference =>
+                        (bool?)preference.HelpingModeEnabled)
+                    .FirstOrDefault() ?? false))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public Task<UserPreferenceResponse?> GetPreferencesAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

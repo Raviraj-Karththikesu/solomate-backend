@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
 using Solo_Mate_backend.DTOs.Profile;
 using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Services.Authentication;
 
 namespace Solo_Mate_backend.Controllers;
 
 [NonController]
 [ApiController]
 [Route("api/v1/me/profile")]
-[Authorize(Roles = "TRAVELER")]
+[Authorize(Roles = AuthConstants.Roles.Traveler)]
 public sealed class ProfileController : ControllerBase
 {
     private readonly IProfileService _profileService;
@@ -23,7 +24,7 @@ public sealed class ProfileController : ControllerBase
     public async Task<ActionResult<ApiResponse<ProfileIdentityResponse>>> GetMe(
         CancellationToken cancellationToken)
     {
-        var subjects = User.FindAll("sub").ToArray();
+        var subjects = User.FindAll(AuthConstants.JwtClaims.Subject).ToArray();
 
         if (subjects.Length != 1)
         {
@@ -32,7 +33,7 @@ public sealed class ProfileController : ControllerBase
 
         var subject = subjects[0].Value;
 
-        if (!Guid.TryParse(subject, out var userId) ||
+        if (!Guid.TryParseExact(subject, "D", out var userId) ||
             userId == Guid.Empty)
         {
             return Unauthorized();
