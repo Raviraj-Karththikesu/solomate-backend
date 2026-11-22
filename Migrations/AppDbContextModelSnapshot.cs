@@ -22,6 +22,73 @@ namespace Solo_Mate_backend.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.AccountRestriction", b =>
+                {
+                    b.Property<Guid>("RestrictionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid?>("EndedByAdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RestrictionId");
+
+                    b.HasIndex("AdminUserId");
+
+                    b.HasIndex("EndedByAdminUserId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AccountRestrictions_ActiveUser")
+                        .HasFilter("[EndedAt] IS NULL");
+
+                    b.HasIndex("UserId", "CreatedAt", "RestrictionId");
+
+                    b.ToTable("AccountRestrictions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountRestrictions_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_DistinctActor", "[UserId] <> [AdminUserId]");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_DistinctEndActor", "[EndedByAdminUserId] IS NULL OR [EndedByAdminUserId] <> [UserId]");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_EndState", "([EndedAt] IS NULL AND [EndedByAdminUserId] IS NULL AND [EndReason] IS NULL) OR ([EndedAt] IS NOT NULL AND [EndedByAdminUserId] IS NOT NULL AND [EndReason] IS NOT NULL AND [EndReason] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%'))");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_EndTime", "[EndedAt] IS NULL OR [EndedAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_EndedAt_Utc", "[EndedAt] IS NULL OR DATEPART(TZOFFSET, [EndedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_AccountRestrictions_Reason_Nonblank", "[Reason] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.ActivitySelection", b =>
                 {
                     b.Property<Guid>("SelectionId")
@@ -2966,6 +3033,26 @@ namespace Solo_Mate_backend.Migrations
                         {
                             t.HasCheckConstraint("CK_VerificationChallenges_CodeVerifierHash_Length", "DATALENGTH([CodeVerifierHash]) = 32");
                         });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.AccountRestriction", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("EndedByAdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Solo_Mate_backend.Models.ActivitySelection", b =>
