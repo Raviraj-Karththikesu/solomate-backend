@@ -78,6 +78,12 @@ public class AppDbContext : DbContext
 
     public DbSet<ChangeFeed> ChangeFeeds => Set<ChangeFeed>();
 
+    public DbSet<Report> Reports => Set<Report>();
+
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
+    public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -114,5 +120,8 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new MessageVisibilityConfiguration());
         modelBuilder.ApplyConfiguration(new MutationOperationConfiguration());
         modelBuilder.ApplyConfiguration(new ChangeFeedConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminAuditEventConfiguration());
     }
 }
