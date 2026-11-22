@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using Solo_Mate_backend.DTOs.Profile;
 using Solo_Mate_backend.DTOs.Settings;
@@ -15,7 +15,15 @@ public static class ProfileInputValidator
         @"\A(?:\+[1-9][0-9]{1,14}|[0-9]+)\z",
         RegexOptions.CultureInvariant);
 
-    // Profile validation
+    // Profile creation validation
+
+    public static IReadOnlyList<ValidationResult> Validate(
+        CreateProfileRequest request)
+    {
+        return ValidateAnnotations(request).AsReadOnly();
+    }
+
+    // Profile update validation
 
     public static IReadOnlyList<ValidationResult> Validate(
         UpdateProfileRequest request)
@@ -28,35 +36,6 @@ public static class ProfileInputValidator
                 errors,
                 nameof(request.RowVersion),
                 "RowVersion must be a valid Base64-encoded 8-byte value.");
-        }
-
-        if (request.Languages is not null)
-        {
-            var seen = new HashSet<string>(
-                StringComparer.OrdinalIgnoreCase);
-
-            foreach (var language in request.Languages)
-            {
-                if (!IsLanguageCodeValid(language))
-                {
-                    AddError(
-                        errors,
-                        nameof(request.Languages),
-                        "One or more language codes are invalid.");
-
-                    break;
-                }
-
-                if (!seen.Add(language))
-                {
-                    AddError(
-                        errors,
-                        nameof(request.Languages),
-                        "Duplicate language codes are not allowed.");
-
-                    break;
-                }
-            }
         }
 
         return errors.AsReadOnly();
@@ -197,7 +176,7 @@ public static class ProfileInputValidator
     private static bool IsLanguageCodeValid(string? value)
     {
         return !string.IsNullOrWhiteSpace(value)
-            && value.Length <= 35
+            && value.Length <= 10
             && LanguagePattern.IsMatch(value);
     }
 
@@ -211,7 +190,7 @@ public static class ProfileInputValidator
             return;
         }
 
-        if (phoneNumber.Length > 20 ||
+        if (phoneNumber.Length > 30 ||
             !PhonePattern.IsMatch(phoneNumber))
         {
             AddError(

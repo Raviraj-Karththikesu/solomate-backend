@@ -10,20 +10,23 @@ public sealed class ProfileResponse
 
     public string? PhoneNumber { get; init; }
 
+    public required string DisplayName { get; init; }
+
+    public required string CountryCode { get; init; }
+
+    public string? City { get; init; }
+
     public string? Bio { get; init; }
 
-    public string? CountryCode { get; init; }
-
     public string? PhotoUrl { get; init; }
-
-    public IReadOnlyCollection<string> Languages { get; init; }
-        = Array.Empty<string>();
 
     public bool IsEmailVerified { get; init; }
 
     public DateTime CreatedAt { get; init; }
 
-    public DateTime? UpdatedAtUtc { get; init; }
+    public DateTimeOffset CreatedAtUtc { get; init; }
 
-    public string RowVersion { get; init; } = string.Empty;
+    public DateTimeOffset UpdatedAtUtc { get; init; }
+
+    public required string RowVersion { get; init; }
 }

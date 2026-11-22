@@ -6,7 +6,8 @@ public enum ProfileWriteStatus
 {
     Updated,
     NotFound,
-    Conflict
+    Conflict,
+    Created
 }
 
 public sealed record ProfileWriteResult(

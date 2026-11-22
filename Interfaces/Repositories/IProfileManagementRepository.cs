@@ -8,11 +8,20 @@ public interface IProfileManagementRepository : IProfileRepository
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task<ProfileWriteResult> CreateProfileAsync(
+        Guid userId,
+        string displayName,
+        string countryCode,
+        string? city,
+        string? bio,
+        CancellationToken cancellationToken = default);
+
     Task<ProfileWriteResult> UpdateProfileAsync(
         Guid userId,
+        string displayName,
+        string countryCode,
+        string? city,
         string? bio,
-        string? countryCode,
-        IReadOnlyCollection<string> languages,
         byte[] expectedRowVersion,
         CancellationToken cancellationToken = default);
 }

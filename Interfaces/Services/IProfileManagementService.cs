@@ -8,6 +8,11 @@ public interface IProfileManagementService : IProfileService
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task<ProfileResponse> CreateProfileAsync(
+        Guid userId,
+        CreateProfileRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<ProfileResponse> UpdateProfileAsync(
         Guid userId,
         UpdateProfileRequest request,

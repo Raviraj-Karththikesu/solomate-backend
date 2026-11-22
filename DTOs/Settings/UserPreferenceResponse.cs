@@ -1,13 +1,10 @@
-﻿namespace Solo_Mate_backend.DTOs.Settings;
+namespace Solo_Mate_backend.DTOs.Settings;
 
 public sealed class UserPreferenceResponse
 {
-    public string PreferredLanguageCode { get; init; }
-        = string.Empty;
+    public required string PreferredLanguageCode { get; init; }
 
-    public string Theme { get; init; } = string.Empty;
+    public required string Theme { get; init; }
 
-    public bool LocationPreferenceEnabled { get; init; }
-
-    public DateTime? UpdatedAtUtc { get; init; }
+    public DateTimeOffset UpdatedAtUtc { get; init; }
 }

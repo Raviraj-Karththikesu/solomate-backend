@@ -1,17 +1,21 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.Settings;
 
 public sealed class UpdateEmergencyContactRequest
 {
     [Required]
-    [StringLength(150)]
-    public required string FullName { get; init; }
+    [StringLength(120)]
+    public required string Name { get; init; }
 
     [Required]
-    [StringLength(20)]
+    [StringLength(30)]
     public required string PhoneNumber { get; init; }
 
-    [StringLength(50)]
-    public string? Relationship { get; init; }
+    [Required]
+    [StringLength(2, MinimumLength = 2)]
+    [RegularExpression(
+        @"\A[A-Z]{2}\z",
+        ErrorMessage = "Country code must contain two uppercase ASCII letters.")]
+    public required string CountryCode { get; init; }
 }

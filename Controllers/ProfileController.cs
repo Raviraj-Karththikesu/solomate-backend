@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
 using Solo_Mate_backend.DTOs.Profile;
@@ -6,6 +6,7 @@ using Solo_Mate_backend.Interfaces.Services;
 
 namespace Solo_Mate_backend.Controllers;
 
+[NonController]
 [ApiController]
 [Route("api/v1/me/profile")]
 [Authorize(Roles = "TRAVELER")]
@@ -22,7 +23,14 @@ public sealed class ProfileController : ControllerBase
     public async Task<ActionResult<ApiResponse<ProfileIdentityResponse>>> GetMe(
         CancellationToken cancellationToken)
     {
-        var subject = User.FindFirst("sub")?.Value;
+        var subjects = User.FindAll("sub").ToArray();
+
+        if (subjects.Length != 1)
+        {
+            return Unauthorized();
+        }
+
+        var subject = subjects[0].Value;
 
         if (!Guid.TryParse(subject, out var userId) ||
             userId == Guid.Empty)
