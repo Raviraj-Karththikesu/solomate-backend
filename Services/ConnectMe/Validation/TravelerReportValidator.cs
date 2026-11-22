@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -27,6 +27,12 @@ public static class TravelerReportValidator
         {
             throw new ValidationException(
                 "Report category is required.");
+        }
+
+        if (request.Category.Length > 80)
+        {
+            throw new ValidationException(
+                "Report category cannot exceed 80 characters.");
         }
 
         if (request.Description?.Length > 1000)

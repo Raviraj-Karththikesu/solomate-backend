@@ -52,6 +52,8 @@ public sealed class MutationOperationPolicy
                 "An active traveler account is required.");
         }
 
+        // The concrete repository authorizes actor-scoped
+        // existence checks before returning operation metadata.
         bool operationExists =
             await _repository.OperationExistsAsync(
                 currentUserId,
@@ -63,27 +65,8 @@ public sealed class MutationOperationPolicy
             return false;
         }
 
-        string? existingHash =
-            await _repository.GetRequestHashAsync(
-                currentUserId,
-                operationId,
-                cancellationToken);
-
-        if (string.IsNullOrWhiteSpace(existingHash))
-        {
-            throw new InvalidOperationException(
-                "Stored operation metadata is unavailable.");
-        }
-
-        if (!string.Equals(
-            existingHash,
-            requestHash,
-            StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "The operation ID was already used for a different request.");
-        }
-
+        // Current authorization must be checked again before
+        // fingerprint comparison or committed-result retrieval.
         MutationResultDto? result =
             await _repository.GetAuthorizedCommittedResultAsync(
                 currentUserId,
@@ -91,6 +74,8 @@ public sealed class MutationOperationPolicy
                 requestHash,
                 cancellationToken);
 
+        // An existing operation without an authorized
+        // committed result must fail closed.
         if (result is null)
         {
             throw new InvalidOperationException(
