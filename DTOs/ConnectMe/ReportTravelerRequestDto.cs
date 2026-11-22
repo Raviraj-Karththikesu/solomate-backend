@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.ConnectMe;
@@ -9,6 +9,7 @@ public sealed class ReportTravelerRequestDto
     public Guid? TravelerId { get; init; }
 
     [Required]
+    [StringLength(80)]
     public string Category { get; init; } = string.Empty;
 
     [StringLength(1000)]

@@ -8,7 +8,7 @@ namespace Solo_Mate_backend.Services.Authentication;
 
 public sealed partial class AuthService
 {
-    private async Task<LoginTransactionResult>
+    private async Task<AuthResponseDto>
         CompleteLoginInternalAsync(
             LoginRequestDto request,
             string dummyPasswordHash,
@@ -113,31 +113,9 @@ public sealed partial class AuthService
                         AuthConstants.AuditResults.Success,
                         transactionCancellationToken);
 
-                    return new LoginTransactionResult
-                    {
-                        UserId = user.UserId,
-
-                        FullName = user.FullName,
-
-                        Email = user.Email,
-
-                        Role = canonicalRole,
-
-                        IsEmailVerified =
-                            user.IsEmailVerified,
-
-                        SessionId =
-                            session.SessionId,
-
-                        TokenFamilyId =
-                            session.TokenFamilyId,
-
-                        RefreshToken =
-                            session.RefreshToken,
-
-                        RefreshTokenExpiresAt =
-                            session.ExpiresAt
-                    };
+                    var access = _jwtService.GenerateAccessToken(user, session.TokenFamilyId);
+                    return CreateSessionResponse(user, canonicalRole, access,
+                        session.RefreshToken, session.ExpiresAt);
                 },
                 cancellationToken);
         }
@@ -145,27 +123,5 @@ public sealed partial class AuthService
         {
             throw AuthServiceException.ConcurrencyConflict();
         }
-    }
-
-    private sealed class LoginTransactionResult
-    {
-        public required Guid UserId { get; init; }
-
-        public required string FullName { get; init; }
-
-        public required string Email { get; init; }
-
-        public required string Role { get; init; }
-
-        public required bool IsEmailVerified { get; init; }
-
-        public required Guid SessionId { get; init; }
-
-        public required Guid TokenFamilyId { get; init; }
-
-        public required string RefreshToken { get; init; }
-
-        public required DateTime RefreshTokenExpiresAt
-            { get; init; }
     }
 }

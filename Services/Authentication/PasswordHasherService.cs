@@ -18,6 +18,15 @@ public sealed class PasswordHasherService : IPasswordHasher
     private const int MinimumPasswordLength = 15;
     private const int MaximumPasswordLength = 128;
 
+    // This hasher is a singleton. Unknown accounts pay the same verification
+    // cost as known accounts without generating a fresh hash on every request.
+    public string DummyPasswordHash { get; }
+
+    public PasswordHasherService()
+    {
+        DummyPasswordHash = HashPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    }
+
     public string HashPassword(string password)
     {
         ArgumentNullException.ThrowIfNull(password);

@@ -31,6 +31,10 @@ public class UserPreferenceConfiguration : IEntityTypeConfiguration<UserPreferen
             .HasMaxLength(10)
             .IsRequired();
 
+        entity.Property(x => x.HelpingModeEnabled)
+            .HasDefaultValue(false)
+            .IsRequired();
+
         entity.Property(x => x.UpdatedAtUtc)
             .HasColumnType("datetimeoffset(7)");
 
