@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="Solo_Mate-backend.csproj" />
+  <Project Path="tests/SoloMate.Jwt.ComponentTests/SoloMate.Jwt.ComponentTests.csproj" />
+  <Project Path="tests/SoloMate.Jwt.SqlServerTests/SoloMate.Jwt.SqlServerTests.csproj" />
 </Solution>

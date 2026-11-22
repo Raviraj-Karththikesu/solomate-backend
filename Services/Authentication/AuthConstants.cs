@@ -1,5 +1,7 @@
 ﻿namespace Solo_Mate_backend.Services.Authentication;
 
+using Solo_Mate_backend.Enums;
+
 public static class AuthConstants
 {
     public static class Purposes
@@ -29,6 +31,31 @@ public static class AuthConstants
 
         public const string ServiceProvider =
             "SERVICE_PROVIDER";
+
+        private static readonly Dictionary<UserRole, string> Names = new()
+        {
+            [UserRole.Traveler] = Traveler,
+            [UserRole.SystemAdministrator] = SystemAdministrator,
+            [UserRole.ServiceProvider] = ServiceProvider
+        };
+
+        internal static string GetCanonicalRole(UserRole role) =>
+            Names.TryGetValue(role, out var name) ? name : throw AuthServiceException.AccessDenied();
+
+        internal static bool TryParse(string? name, out UserRole role)
+        {
+            foreach (var entry in Names)
+            {
+                if (entry.Value == name)
+                {
+                    role = entry.Key;
+                    return true;
+                }
+            }
+
+            role = default;
+            return false;
+        }
     }
 
     public static class Providers
@@ -94,7 +121,7 @@ public static class AuthConstants
 
         public const string TokenId = "jti";
 
-        // Proposed claim name; requires shared JWT contract approval.
+        // Stable across refresh-token rotations.
         public const string SessionFamilyId = "sid";
     }
 }

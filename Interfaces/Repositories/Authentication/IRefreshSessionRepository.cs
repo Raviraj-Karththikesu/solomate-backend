@@ -2,8 +2,14 @@ using Solo_Mate_backend.Models;
 
 namespace Solo_Mate_backend.Interfaces.Repositories.Authentication;
 
+using Solo_Mate_backend.Enums;
+
 public interface IRefreshSessionRepository
 {
+    Task<bool> IsBearerEligibleAsync(
+        Guid userId, Guid tokenFamilyId, UserRole role, DateTime utcNow,
+        CancellationToken cancellationToken = default);
+
     Task<RefreshSession?> GetByIdAsync(
         Guid sessionId,
         CancellationToken cancellationToken = default);

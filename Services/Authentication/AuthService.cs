@@ -129,22 +129,8 @@ public sealed partial class AuthService : IAuthService
         return email.Trim().ToUpperInvariant();
     }
 
-    private static string GetCanonicalRole(UserRole role)
-    {
-        return role switch
-        {
-            UserRole.Traveler =>
-                AuthConstants.Roles.Traveler,
-
-            UserRole.SystemAdministrator =>
-                AuthConstants.Roles.SystemAdministrator,
-
-            UserRole.ServiceProvider =>
-                AuthConstants.Roles.ServiceProvider,
-
-            _ => throw AuthServiceException.AccessDenied()
-        };
-    }
+    private static string GetCanonicalRole(UserRole role) =>
+        AuthConstants.Roles.GetCanonicalRole(role);
 
     private static string MaskEmail(string email)
     {
@@ -208,7 +194,9 @@ public sealed partial class AuthService : IAuthService
         LoginRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => CompleteLoginInternalAsync(
+            request, _passwordHasher.DummyPasswordHash, _requestContext.GetRequiredIpAddressKey(),
+            cancellationToken), cancellationToken);
     }
 
     public Task VerifyEmailAsync(
@@ -251,7 +239,8 @@ public sealed partial class AuthService : IAuthService
         RefreshTokenRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => RotateRefreshTokenInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task<AuthResponseDto> GoogleSignInAsync(
@@ -266,6 +255,54 @@ public sealed partial class AuthService : IAuthService
         LogoutRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() =>
+        {
+            var userId = _requestContext.GetAuthenticatedUserId();
+            var familyId = _requestContext.GetAuthenticatedSessionFamilyId();
+            if (userId is not Guid actor || actor == Guid.Empty || actor != authenticatedUserId ||
+                familyId is not Guid family || family == Guid.Empty)
+            {
+                throw AuthServiceException.AccessDenied();
+            }
+
+            return LogoutInternalAsync(actor, family, request, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private static async Task<TResult> RunSessionOperationAsync<TResult>(
+        Func<Task<TResult>> operation, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await operation();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not AuthServiceException)
+        {
+            // Provider and signing exceptions may contain sensitive inputs.
+            throw AuthServiceException.OperationUnavailable();
+        }
+    }
+
+    private static AuthResponseDto CreateSessionResponse(User user, string role,
+        (string AccessToken, DateTime ExpiresAt) access, string refreshToken, DateTime familyExpiresAt)
+    {
+        return new AuthResponseDto
+        {
+            UserId = user.UserId,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = role,
+            IsEmailVerified = user.IsEmailVerified,
+            AccessToken = access.AccessToken,
+            AccessTokenExpiresAt = access.ExpiresAt,
+            RefreshToken = refreshToken,
+            // SQL Server datetime2 stores UTC ticks without a DateTimeKind.
+            RefreshTokenExpiresAt = DateTime.SpecifyKind(familyExpiresAt, DateTimeKind.Utc)
+        };
     }
 }

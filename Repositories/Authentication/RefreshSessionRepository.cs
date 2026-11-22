@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Repositories.Authentication;
 
 namespace Solo_Mate_backend.Repositories.Authentication;
@@ -13,6 +14,26 @@ public sealed class RefreshSessionRepository
     public RefreshSessionRepository(AppDbContext context)
     {
         _context = context;
+    }
+
+    public Task<bool> IsBearerEligibleAsync(
+        Guid userId, Guid tokenFamilyId, UserRole role, DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        return EligibleSessions(_context.Users.AsNoTracking(), _context.RefreshSessions.AsNoTracking(),
+            userId, tokenFamilyId, role, utcNow).AnyAsync(cancellationToken);
+    }
+
+    internal static IQueryable<RefreshSession> EligibleSessions(
+        IQueryable<User> users, IQueryable<RefreshSession> sessions,
+        Guid userId, Guid tokenFamilyId, UserRole role, DateTime utcNow)
+    {
+        return from session in sessions
+               join user in users on session.UserId equals user.UserId
+               where user.UserId == userId && user.IsActive && user.IsEmailVerified && user.Role == role
+                  && session.TokenFamilyId == tokenFamilyId && session.RevokedAt == null
+                  && session.ReplacedBySessionId == null && session.ExpiresAt > utcNow
+               select session;
     }
 
     public async Task<RefreshSession?> GetByIdAsync(

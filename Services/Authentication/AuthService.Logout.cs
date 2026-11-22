@@ -5,7 +5,7 @@ namespace Solo_Mate_backend.Services.Authentication;
 
 public sealed partial class AuthService
 {
-    private async Task LogoutInternalAsync(
+    private async Task<bool> LogoutInternalAsync(
         Guid authenticatedUserId,
         Guid authenticatedSessionFamilyId,
         LogoutRequestDto request,
@@ -41,7 +41,7 @@ public sealed partial class AuthService
 
         try
         {
-            await ExecuteRefreshTransactionWithRetryAsync(
+            return await ExecuteRefreshTransactionWithRetryAsync(
                 async transactionCancellationToken =>
                 {
                     var session =
