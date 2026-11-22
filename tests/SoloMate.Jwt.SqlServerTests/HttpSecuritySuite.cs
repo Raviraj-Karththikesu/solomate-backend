@@ -1,4 +1,4 @@
-﻿
+
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -25,7 +25,7 @@ internal static class HttpSecuritySuite
     internal static async Task<int> RunAsync()
     {
         const string catalog =
-            "SoloMate_Raviraj_JwtIntegration_697e996";
+            TestDatabase.Name;
 
         var connectionString = new SqlConnectionStringBuilder
         {
@@ -79,21 +79,12 @@ internal static class HttpSecuritySuite
             new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlServer(connection).Options))
         {
-            var expected = new[]
-            {
-                "20261120103807_InitialSharedFoundation",
-                "20261121043600_ProfileSettingsFoundation",
-                "20261122044611_ConnectMeCoreFoundation",
-                "20261122052525_ReportingAdminFoundation",
-                "20261122060726_ServiceProviderFoundation",
-                "20261122072649_NotificationsFoundation"
-            };
 
             var applied =
                 await db.Database.GetAppliedMigrationsAsync();
 
-            if (!applied.SequenceEqual(expected) ||
-                !db.Database.GetMigrations().SequenceEqual(expected))
+            if (!TestDatabase.HasApprovedMigrationInventory(applied) ||
+                !TestDatabase.HasApprovedMigrationInventory(db.Database.GetMigrations()))
             {
                 throw new InvalidOperationException(
                     "Unexpected migration inventory.");

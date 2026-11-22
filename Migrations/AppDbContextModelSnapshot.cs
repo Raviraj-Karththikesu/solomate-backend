@@ -827,6 +827,524 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("ExternalIdentities", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ArrivedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("HelpOfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelpRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelperUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("OnTheWayAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HelpOfferId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpAssignments_HelpOfferId");
+
+                    b.HasIndex("HelpRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpAssignments_HelpRequestId");
+
+                    b.HasIndex("HelperUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpAssignments_ActiveHelper")
+                        .HasFilter("[Status] IN (1, 2, 3)");
+
+                    b.HasIndex("HelperUserId", "Status");
+
+                    b.HasIndex("HelpOfferId", "HelpRequestId", "HelperUserId");
+
+                    b.ToTable("HelpAssignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpAssignments_Cancellation", "([Status] = 5 AND [CancelledAt] IS NOT NULL) OR ([Status] <> 5 AND [CancelledAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HelpAssignments_Completion", "([Status] = 4 AND [CompletedAt] IS NOT NULL) OR ([Status] <> 4 AND [CompletedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HelpAssignments_Progress", "([Status] = 1 AND [OnTheWayAt] IS NULL AND [ArrivedAt] IS NULL) OR ([Status] = 2 AND [OnTheWayAt] IS NOT NULL AND [ArrivedAt] IS NULL) OR ([Status] IN (3, 4) AND [OnTheWayAt] IS NOT NULL AND [ArrivedAt] IS NOT NULL) OR [Status] = 5");
+
+                            t.HasCheckConstraint("CK_HelpAssignments_Status", "[Status] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_HelpAssignments_TimestampOrder", "[UpdatedAt] >= [AssignedAt] AND ([OnTheWayAt] IS NULL OR ([OnTheWayAt] >= [AssignedAt] AND [OnTheWayAt] <= [UpdatedAt])) AND ([ArrivedAt] IS NULL OR ([OnTheWayAt] IS NOT NULL AND [ArrivedAt] >= [OnTheWayAt] AND [ArrivedAt] <= [UpdatedAt])) AND ([CompletedAt] IS NULL OR ([ArrivedAt] IS NOT NULL AND [CompletedAt] >= [ArrivedAt] AND [CompletedAt] <= [UpdatedAt])) AND ([CancelledAt] IS NULL OR ([CancelledAt] >= [AssignedAt] AND [CancelledAt] <= [UpdatedAt] AND ([OnTheWayAt] IS NULL OR [CancelledAt] >= [OnTheWayAt]) AND ([ArrivedAt] IS NULL OR [CancelledAt] >= [ArrivedAt])))");
+
+                            t.HasCheckConstraint("CK_HelpAssignments_Utc", "DATEPART(TZOFFSET, [AssignedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([OnTheWayAt] IS NULL OR DATEPART(TZOFFSET, [OnTheWayAt]) = 0) AND ([ArrivedAt] IS NULL OR DATEPART(TZOFFSET, [ArrivedAt]) = 0) AND ([CompletedAt] IS NULL OR DATEPART(TZOFFSET, [CompletedAt]) = 0) AND ([CancelledAt] IS NULL OR DATEPART(TZOFFSET, [CancelledAt]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpFeedback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("HelpRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelperUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RaterUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HelpRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpFeedbacks_HelpRequestId");
+
+                    b.HasIndex("HelpRequestId", "HelperUserId");
+
+                    b.HasIndex("HelpRequestId", "RaterUserId");
+
+                    b.HasIndex("HelperUserId", "CreatedAt");
+
+                    b.HasIndex("RaterUserId", "CreatedAt");
+
+                    b.ToTable("HelpFeedbacks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpFeedbacks_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_HelpFeedbacks_DifferentUsers", "[RaterUserId] <> [HelperUserId]");
+
+                            t.HasCheckConstraint("CK_HelpFeedbacks_Stars", "[Stars] BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpOffer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("HelpRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelperUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("MatchingRound")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("RespondedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HelpRequestId", "HelperUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpOffers_PendingRequestHelper")
+                        .HasFilter("[Status] = 1");
+
+                    b.HasIndex("HelpRequestId", "Status");
+
+                    b.HasIndex("Status", "ExpiresAt");
+
+                    b.HasIndex("HelpRequestId", "HelperUserId", "Status");
+
+                    b.HasIndex("HelperUserId", "Status", "ExpiresAt");
+
+                    b.ToTable("HelpOffers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpOffers_AcceptanceDeadline", "[Status] <> 2 OR ([RespondedAt] IS NOT NULL AND [RespondedAt] < [ExpiresAt])");
+
+                            t.HasCheckConstraint("CK_HelpOffers_Expiry", "[ExpiresAt] > [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_HelpOffers_MatchingRound", "[MatchingRound] > 0");
+
+                            t.HasCheckConstraint("CK_HelpOffers_Response", "([Status] = 1 AND [RespondedAt] IS NULL) OR ([Status] IN (2, 3) AND [RespondedAt] IS NOT NULL) OR [Status] IN (4, 5)");
+
+                            t.HasCheckConstraint("CK_HelpOffers_Status", "[Status] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_HelpOffers_TimestampOrder", "[UpdatedAt] >= [CreatedAt] AND ([RespondedAt] IS NULL OR ([RespondedAt] >= [CreatedAt] AND [RespondedAt] <= [UpdatedAt]))");
+
+                            t.HasCheckConstraint("CK_HelpOffers_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [ExpiresAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RespondedAt] IS NULL OR DATEPART(TZOFFSET, [RespondedAt]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("IsLocationSharingActive")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTimeOffset?>("LocationCapturedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("LocationLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("LocationSharingConsent")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<int>("MatchingRound")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequesterUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UrgencyCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequesterUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_HelpRequests_ActiveRequester")
+                        .HasFilter("[Status] IN (1, 2, 3, 4, 5)");
+
+                    b.HasIndex("RequesterUserId", "CreatedAt");
+
+                    b.HasIndex("RequesterUserId", "Status");
+
+                    b.HasIndex("Status", "ExpiresAt");
+
+                    b.ToTable("HelpRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpRequests_Cancellation", "([Status] = 7 AND [CancelledAt] IS NOT NULL) OR ([Status] <> 7 AND [CancelledAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HelpRequests_CategoryCode", "[CategoryCode] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([CategoryCode]) = DATALENGTH(RTRIM([CategoryCode]))");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Completion", "([Status] = 6 AND [CompletedAt] IS NOT NULL) OR ([Status] <> 6 AND [CompletedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Details", "DATALENGTH([Details]) BETWEEN 20 AND 1000 AND [Details] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Latitude", "[Latitude] BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("CK_HelpRequests_LocationSharing", "[IsLocationSharingActive] = 0 OR ([LocationSharingConsent] = 1 AND [Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [LocationCapturedAt] IS NOT NULL AND [Status] BETWEEN 1 AND 5)");
+
+                            t.HasCheckConstraint("CK_HelpRequests_LocationSnapshot", "([Latitude] IS NULL AND [Longitude] IS NULL AND [LocationCapturedAt] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [LocationCapturedAt] IS NOT NULL AND [LocationSharingConsent] = 1)");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Longitude", "[Longitude] BETWEEN -180 AND 180");
+
+                            t.HasCheckConstraint("CK_HelpRequests_MatchingRound", "[MatchingRound] >= 0");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Status", "[Status] BETWEEN 1 AND 9");
+
+                            t.HasCheckConstraint("CK_HelpRequests_TimestampOrder", "[UpdatedAt] >= [CreatedAt] AND ([ExpiresAt] IS NULL OR [ExpiresAt] > [CreatedAt]) AND ([LocationCapturedAt] IS NULL OR [LocationCapturedAt] <= [UpdatedAt]) AND ([CompletedAt] IS NULL OR ([CompletedAt] >= [CreatedAt] AND [CompletedAt] <= [UpdatedAt])) AND ([CancelledAt] IS NULL OR ([CancelledAt] >= [CreatedAt] AND [CancelledAt] <= [UpdatedAt]))");
+
+                            t.HasCheckConstraint("CK_HelpRequests_UrgencyCode", "[UrgencyCode] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([UrgencyCode]) = DATALENGTH(RTRIM([UrgencyCode]))");
+
+                            t.HasCheckConstraint("CK_HelpRequests_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([LocationCapturedAt] IS NULL OR DATEPART(TZOFFSET, [LocationCapturedAt]) = 0) AND ([ExpiresAt] IS NULL OR DATEPART(TZOFFSET, [ExpiresAt]) = 0) AND ([CompletedAt] IS NULL OR DATEPART(TZOFFSET, [CompletedAt]) = 0) AND ([CancelledAt] IS NULL OR DATEPART(TZOFFSET, [CancelledAt]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActionCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("HelpAssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("HelpOfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HelpRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("NewAssignmentStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NewRequestStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("PreviousAssignmentStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PreviousRequestStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("HelpAssignmentId", "HelpRequestId");
+
+                    b.HasIndex("HelpAssignmentId", "OccurredAt");
+
+                    b.HasIndex("HelpOfferId", "HelpRequestId");
+
+                    b.HasIndex("HelpOfferId", "OccurredAt");
+
+                    b.HasIndex("HelpRequestId", "OccurredAt");
+
+                    b.ToTable("HelpStatusHistories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelpStatusHistories_ActionCode", "[ActionCode] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([ActionCode]) = DATALENGTH(RTRIM([ActionCode]))");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_AssignmentReference", "[HelpAssignmentId] IS NOT NULL OR ([PreviousAssignmentStatus] IS NULL AND [NewAssignmentStatus] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_NewAssignmentStatus", "[NewAssignmentStatus] IS NULL OR [NewAssignmentStatus] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_NewRequestStatus", "[NewRequestStatus] BETWEEN 1 AND 9");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_OccurredAt_Utc", "DATEPART(TZOFFSET, [OccurredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_PreviousAssignmentStatus", "[PreviousAssignmentStatus] IS NULL OR [PreviousAssignmentStatus] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_HelpStatusHistories_PreviousRequestStatus", "[PreviousRequestStatus] IS NULL OR [PreviousRequestStatus] BETWEEN 1 AND 9");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelperAvailability", b =>
+                {
+                    b.Property<Guid>("HelperUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("LastAvailabilityAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTimeOffset?>("LocationCapturedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("LocationSharingConsent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("HelperUserId");
+
+                    b.HasIndex("LocationCapturedAt");
+
+                    b.HasIndex("IsAvailable", "LastAvailabilityAt");
+
+                    b.ToTable("HelperAvailabilities", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelperAvailabilities_Latitude", "[Latitude] BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("CK_HelperAvailabilities_LocationSnapshot", "([Latitude] IS NULL AND [Longitude] IS NULL AND [LocationCapturedAt] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [LocationCapturedAt] IS NOT NULL AND [LocationSharingConsent] = 1)");
+
+                            t.HasCheckConstraint("CK_HelperAvailabilities_Longitude", "[Longitude] BETWEEN -180 AND 180");
+
+                            t.HasCheckConstraint("CK_HelperAvailabilities_TimestampOrder", "([LocationCapturedAt] IS NULL OR [LocationCapturedAt] <= [UpdatedAt]) AND ([LastAvailabilityAt] IS NULL OR [LastAvailabilityAt] <= [UpdatedAt]) AND ([LastHeartbeatAt] IS NULL OR [LastHeartbeatAt] <= [UpdatedAt])");
+
+                            t.HasCheckConstraint("CK_HelperAvailabilities_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([LocationCapturedAt] IS NULL OR DATEPART(TZOFFSET, [LocationCapturedAt]) = 0) AND ([LastAvailabilityAt] IS NULL OR DATEPART(TZOFFSET, [LastAvailabilityAt]) = 0) AND ([LastHeartbeatAt] IS NULL OR DATEPART(TZOFFSET, [LastHeartbeatAt]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelperSkill", b =>
+                {
+                    b.Property<Guid>("HelperUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CategoryCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("HelperUserId", "CategoryCode");
+
+                    b.HasIndex("CategoryCode", "HelperUserId");
+
+                    b.ToTable("HelperSkills", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HelperSkills_CategoryCode", "[CategoryCode] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([CategoryCode]) = DATALENGTH(RTRIM([CategoryCode]))");
+
+                            t.HasCheckConstraint("CK_HelperSkills_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.IdempotencyOperation", b =>
+                {
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OperationName")
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ResultResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ActorUserId", "OperationName", "IdempotencyKey");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("IdempotencyOperations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IdempotencyOperations_ActorUserId", "[ActorUserId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_IdempotencyKey", "[IdempotencyKey] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([IdempotencyKey]) = DATALENGTH(RTRIM([IdempotencyKey]))");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_OperationName", "[OperationName] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([OperationName]) = DATALENGTH(RTRIM([OperationName]))");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_RequestHash", "DATALENGTH([RequestHash]) = 32");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_ResultJson", "ISJSON([ResultJson]) = 1");
+
+                            t.HasCheckConstraint("CK_IdempotencyOperations_ResultResourceId", "[ResultResourceId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.Interest", b =>
                 {
                     b.Property<Guid>("InterestId")
@@ -2363,6 +2881,11 @@ namespace Solo_Mate_backend.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("HelpingModeEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("LanguageCode")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -2646,6 +3169,134 @@ namespace Solo_Mate_backend.Migrations
                     b.HasOne("Solo_Mate_backend.Models.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpAssignment", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.HelpRequest", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.HelpAssignment", "HelpRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpOffer", null)
+                        .WithMany()
+                        .HasForeignKey("HelpOfferId", "HelpRequestId", "HelperUserId")
+                        .HasPrincipalKey("Id", "HelpRequestId", "HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpFeedback", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RaterUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("HelpRequestId", "HelperUserId")
+                        .HasPrincipalKey("HelpRequestId", "HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpRequest", null)
+                        .WithMany()
+                        .HasForeignKey("HelpRequestId", "RaterUserId")
+                        .HasPrincipalKey("Id", "RequesterUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpOffer", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.HelpRequest", null)
+                        .WithMany()
+                        .HasForeignKey("HelpRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpRequest", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequesterUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelpStatusHistory", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpRequest", null)
+                        .WithMany()
+                        .HasForeignKey("HelpRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("HelpAssignmentId", "HelpRequestId")
+                        .HasPrincipalKey("Id", "HelpRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.HelpOffer", null)
+                        .WithMany()
+                        .HasForeignKey("HelpOfferId", "HelpRequestId")
+                        .HasPrincipalKey("Id", "HelpRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelperAvailability", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.HelperAvailability", "HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.HelperSkill", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("HelperUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.IdempotencyOperation", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

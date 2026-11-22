@@ -8,5 +8,7 @@ public class UserPreference
 
     public string LanguageCode { get; set; } = string.Empty;
 
+    public bool HelpingModeEnabled { get; set; }
+
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
