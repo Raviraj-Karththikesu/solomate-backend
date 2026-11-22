@@ -1,0 +1,228 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
+using Solo_Mate_backend.Data;
+using Solo_Mate_backend.DTOs.ServiceProviders;
+using Solo_Mate_backend.Interfaces.Repositories.ServiceProviders;
+using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Services.ServiceProviders;
+namespace Solo_Mate_backend.Repositories.ServiceProviders;
+/// <summary>
+/// Implements owner-scoped profile mutation preparation
+/// inside a Serializable transaction.
+///
+/// Persistence remains fail-closed until the applicable
+/// centralized mutation policies receive approval.
+/// </summary>
+public sealed class ProviderProfileMutationRepository
+    : IProviderProfileMutationRepository
+{
+    private readonly AppDbContext _context;
+    public ProviderProfileMutationRepository(
+        AppDbContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _context = context;
+    }
+    public async Task<ProviderProfileDto> UpdateOwnedAsync(
+        Guid authenticatedUserId,
+        UpdateProviderProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await ProviderMutationTransaction
+            .ExecuteAsync(
+                _context,
+                async (context, token) =>
+                {
+                    var profile = await ProviderMutationAccess
+                        .RequireOwnedProfileAsync(
+                            context,
+                            authenticatedUserId,
+                            token);
+                    var expectedVersion =
+                        ProviderConcurrencyRules.RequireMatch(
+                            request.ExpectedVersion,
+                            profile.RowVersion);
+                    var existing =
+                        new EffectiveProviderProfile(
+                            profile.BusinessName,
+                            profile.Description);
+                    var patch =
+                        ProviderPatchRules.MergeProfile(
+                            existing,
+                            request);
+                    // Mandatory policy boundary.
+                    // No mutations may bypass this check.
+                    ProviderProfileMutationPolicy
+                        .RequireUpdateAllowed(
+                            profile.Status,
+                            patch.HasChanges);
+                    // This path is prepared for a future
+                    // explicitly approved eligibility policy.
+                    if (!patch.HasChanges)
+                    {
+                        // Preserve UpdatedAt and RowVersion.
+                        // Do not call SaveChangesAsync.
+                        return await ProjectAsync(
+                            context,
+                            profile,
+                            token);
+                    }
+                    context.Entry(profile)
+                        .Property(item => item.RowVersion)
+                        .OriginalValue = expectedVersion;
+                    profile.BusinessName =
+                        patch.Value.BusinessName;
+                    profile.Description =
+                        patch.Value.Description;
+                    profile.UpdatedAt =
+                        GetMutationTimestamp(profile);
+                    await context.SaveChangesAsync(token);
+                    RequireNewVersion(
+                        expectedVersion,
+                        profile.RowVersion);
+                    return await ProjectAsync(
+                        context,
+                        profile,
+                        token);
+                },
+                cancellationToken);
+    }
+    public async Task<ProviderProfileDto> SubmitOwnedAsync(
+        Guid authenticatedUserId,
+        SubmitProviderProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await ProviderMutationTransaction
+            .ExecuteAsync(
+                _context,
+                async (context, token) =>
+                {
+                    var profile = await ProviderMutationAccess
+                        .RequireOwnedProfileAsync(
+                            context,
+                            authenticatedUserId,
+                            token);
+                    RequireValid(
+                        ProviderInputValidator
+                            .ValidateProfileSubmission(
+                                request));
+                    var expectedVersion =
+                        ProviderConcurrencyRules.RequireMatch(
+                            request.ExpectedVersion,
+                            profile.RowVersion);
+                    RequireValid(
+                        ProviderInputValidator
+                            .ValidateEffectiveProfile(
+                                profile.BusinessName,
+                                profile.Description));
+                    // Reject invalid lifecycle transitions
+                    // and unresolved evidence requirements.
+                    ProviderProfileMutationPolicy
+                        .RequireSubmissionAllowed(
+                            profile.Status);
+                    // Prepared transition only.
+                    // The policy above currently blocks
+                    // all otherwise eligible submissions.
+                    context.Entry(profile)
+                        .Property(item => item.RowVersion)
+                        .OriginalValue = expectedVersion;
+                    var now =
+                        GetMutationTimestamp(profile);
+                    profile.Status = "PendingReview";
+                    profile.SubmittedAt = now;
+                    profile.UpdatedAt = now;
+                    await context.SaveChangesAsync(token);
+                    RequireNewVersion(
+                        expectedVersion,
+                        profile.RowVersion);
+                    return await ProjectAsync(
+                        context,
+                        profile,
+                        token);
+                },
+                cancellationToken);
+    }
+    private static async Task<ProviderProfileDto>
+        ProjectAsync(
+            AppDbContext context,
+            ProviderProfile profile,
+            CancellationToken cancellationToken)
+    {
+        // Read provider-visible feedback only.
+        // Never retrieve internal administrative notes.
+        var feedback =
+            await context.ProviderReviewDecisions
+                .AsNoTracking()
+                .Where(review =>
+                    review.ProviderId == profile.ProviderId)
+                .OrderByDescending(review =>
+                    review.CreatedAt)
+                .ThenByDescending(review =>
+                    review.DecisionId)
+                .Select(review =>
+                    review.Reason)
+                .FirstOrDefaultAsync(cancellationToken);
+        return new ProviderProfileDto
+        {
+            ProviderId = profile.ProviderId,
+            BusinessName = profile.BusinessName,
+            Description = profile.Description,
+            Status = profile.Status,
+            Version =
+                ProviderConcurrencyRules
+                    .EncodePersistedVersion(
+                        profile.RowVersion),
+            ReviewFeedback = feedback,
+            // No editable fields advertised until
+            // the exact edit policy receives approval.
+            AllowedEditFields = Array.Empty<string>()
+        };
+    }
+    private static DateTimeOffset GetMutationTimestamp(
+        ProviderProfile profile)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (profile.UpdatedAt > now)
+        {
+            now = profile.UpdatedAt;
+        }
+        if (profile.SubmittedAt is { } submittedAt &&
+            submittedAt > now)
+        {
+            now = submittedAt;
+        }
+        return now.ToUniversalTime();
+    }
+    private static void RequireNewVersion(
+        byte[] expectedVersion,
+        byte[]? persistedVersion)
+    {
+        ProviderConcurrencyRules
+            .EncodePersistedVersion(persistedVersion);
+        if (expectedVersion.AsSpan()
+                .SequenceEqual(persistedVersion!))
+        {
+            throw new InvalidOperationException(
+                "A persisted profile change did not generate a new rowversion.");
+        }
+    }
+    private static void RequireValid(
+        IReadOnlyList<ValidationResult> errors)
+    {
+        if (errors.Count == 0)
+        {
+            return;
+        }
+        throw new ProviderOperationException(
+            ProviderOperationError.InvalidInput,
+            string.Join(
+                "; ",
+                errors.Select(error =>
+                    error.ErrorMessage ??
+                    "Invalid field.")));
+    }
+}
