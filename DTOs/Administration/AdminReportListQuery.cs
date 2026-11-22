@@ -4,8 +4,10 @@ namespace Solo_Mate_backend.DTOs.Administration;
 
 public sealed class AdminReportListQuery : IValidatableObject
 {
+    [StringLength(32)]
     public string? Origin { get; set; }
 
+    [StringLength(80)]
     public string? Category { get; set; }
 
     [RegularExpression(
