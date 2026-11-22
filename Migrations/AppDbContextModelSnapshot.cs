@@ -548,6 +548,191 @@ namespace Solo_Mate_backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.DeliveryLog", b =>
+                {
+                    b.Property<Guid>("DeliveryLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptNo")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid?>("DeviceTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("LeaseOwner")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RegistrationGeneration")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SessionFamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("DeliveryLogId");
+
+                    b.HasIndex("NotificationId")
+                        .IsUnique()
+                        .HasFilter("[DeviceTokenId] IS NULL");
+
+                    b.HasIndex("DeviceTokenId", "RegistrationGeneration");
+
+                    b.HasIndex("NotificationId", "RecipientUserId");
+
+                    b.HasIndex("Status", "LeaseUntil");
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.HasIndex("NotificationId", "DeviceTokenId", "AttemptNo")
+                        .IsUnique()
+                        .HasFilter("[DeviceTokenId] IS NOT NULL");
+
+                    b.ToTable("DeliveryLogs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryLogs_AttemptNo", "[AttemptNo] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_CompletedAt", "([Status] IN ('ProviderAccepted','FailedTransient','UnknownOutcome','Failed','Suppressed','Expired') AND [CompletedAt] IS NOT NULL) OR ([Status] NOT IN ('ProviderAccepted','FailedTransient','UnknownOutcome','Failed','Suppressed','Expired') AND [CompletedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_Lease", "([Status] = 'Sending' AND [LeaseOwner] IS NOT NULL AND [LeaseOwner] <> '00000000-0000-0000-0000-000000000000' AND [LeaseUntil] IS NOT NULL) OR ([Status] <> 'Sending' AND [LeaseOwner] IS NULL AND [LeaseUntil] IS NULL)");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_NextAttempt", "([Status] IN ('Pending','RetryPending') AND [NextAttemptAt] IS NOT NULL) OR ([Status] NOT IN ('Pending','RetryPending') AND [NextAttemptAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_ProviderMessageId", "[ProviderMessageId] IS NULL OR [Status] = 'ProviderAccepted'");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_RegistrationContext", "([DeviceTokenId] IS NOT NULL AND [DeviceTokenId] <> '00000000-0000-0000-0000-000000000000' AND [SessionFamilyId] IS NOT NULL AND [SessionFamilyId] <> '00000000-0000-0000-0000-000000000000' AND [RegistrationGeneration] IS NOT NULL AND [RegistrationGeneration] <> '00000000-0000-0000-0000-000000000000') OR ([DeviceTokenId] IS NULL AND [SessionFamilyId] IS NULL AND [RegistrationGeneration] IS NULL AND [Status] = 'Suppressed' AND [AttemptNo] = 1)");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_Status", "[Status] IN ('Pending','RetryPending','Sending','ProviderAccepted','FailedTransient','UnknownOutcome','Failed','Suppressed','Expired') AND DATALENGTH([Status]) = LEN([Status])");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_TimestampOrder", "[UpdatedAt] >= [CreatedAt] AND ([NextAttemptAt] IS NULL OR [NextAttemptAt] >= [CreatedAt]) AND ([LeaseUntil] IS NULL OR [LeaseUntil] > [CreatedAt]) AND ([CompletedAt] IS NULL OR ([CompletedAt] >= [CreatedAt] AND [CompletedAt] <= [UpdatedAt]))");
+
+                            t.HasCheckConstraint("CK_DeliveryLogs_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([NextAttemptAt] IS NULL OR DATEPART(TZOFFSET, [NextAttemptAt]) = 0) AND ([CompletedAt] IS NULL OR DATEPART(TZOFFSET, [CompletedAt]) = 0) AND ([LeaseUntil] IS NULL OR DATEPART(TZOFFSET, [LeaseUntil]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.DeviceToken", b =>
+                {
+                    b.Property<Guid>("DeviceTokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("InstallationId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasColumnType("varchar(10)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("ProtectedToken")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<Guid>("RegistrationGeneration")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SessionFamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("DeviceTokenId");
+
+                    b.HasIndex("InstallationId")
+                        .IsUnique();
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "IsActive");
+
+                    b.HasIndex("UserId", "SessionFamilyId");
+
+                    b.ToTable("DeviceTokens", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeviceTokens_InstallationId", "[InstallationId] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND DATALENGTH([InstallationId]) = DATALENGTH(RTRIM([InstallationId]))");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_Platform", "[Platform] IN ('android') AND DATALENGTH([Platform]) = LEN([Platform])");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_ProtectedToken", "DATALENGTH([ProtectedToken]) > 0");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_RegistrationGeneration", "[RegistrationGeneration] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_SessionFamilyId", "[SessionFamilyId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_TimestampOrder", "[LastSeenAt] >= [CreatedAt] AND [UpdatedAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_TokenHashLength", "DATALENGTH([TokenHash]) = 32");
+
+                            t.HasCheckConstraint("CK_DeviceTokens_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [LastSeenAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1028,6 +1213,243 @@ namespace Solo_Mate_backend.Migrations
                             t.HasCheckConstraint("CK_MutationOperations_RequestHash_Length", "DATALENGTH([RequestHash]) = 32");
 
                             t.HasCheckConstraint("CK_MutationOperations_ResultJson", "ISJSON([ResultJson]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Notification", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("varchar(30)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("InboxSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("InboxSequence"));
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("InboxSequence")
+                        .IsUnique();
+
+                    b.HasIndex("EventId", "RecipientUserId")
+                        .IsUnique();
+
+                    b.HasIndex("RecipientUserId", "InboxSequence");
+
+                    b.HasIndex("RecipientUserId", "ReadAt", "InboxSequence");
+
+                    b.ToTable("Notifications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Notifications_Category", "[Category] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Notifications_InboxSequence", "[InboxSequence] > 0");
+
+                            t.HasCheckConstraint("CK_Notifications_ReadAt", "[ReadAt] IS NULL OR [ReadAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_Notifications_Summary", "[Summary] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Notifications_TargetId", "[TargetId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_Notifications_TargetType", "[TargetType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Notifications_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [ExpiresAt]) = 0 AND ([ReadAt] IS NULL OR DATEPART(TZOFFSET, [ReadAt]) = 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.NotificationPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("ChatPush")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("ConnectMePush")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("HelpMePush")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("PushEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("NotificationPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_NotificationPreferences_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_NotificationPreferences_Version", "[Version] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.OutboxEvent", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AggregateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AggregateType")
+                        .IsRequired()
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("FailureCode")
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("LeaseOwner")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("ProcessingStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Pending")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RecipientUserIdsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("RetryCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("ProcessingStatus", "LeaseUntil");
+
+                    b.HasIndex("ProcessingStatus", "NextAttemptAt");
+
+                    b.HasIndex("AggregateType", "AggregateId", "OccurredAt");
+
+                    b.ToTable("OutboxEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OutboxEvents_AggregateId", "[AggregateId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_AggregateType", "[AggregateType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_EventType", "[EventType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_Expiry", "[ExpiresAt] > [OccurredAt]");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_FailureCode", "([ProcessingStatus] <> 'Quarantined' OR [FailureCode] IS NOT NULL) AND ([FailureCode] IS NULL OR ([FailureCode] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')))");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_Json", "ISJSON([RecipientUserIdsJson]) = 1 AND ISJSON([DataJson]) = 1");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_Lease", "([ProcessingStatus] = 'Processing' AND [LeaseOwner] IS NOT NULL AND [LeaseOwner] <> '00000000-0000-0000-0000-000000000000' AND [LeaseUntil] IS NOT NULL) OR ([ProcessingStatus] <> 'Processing' AND [LeaseOwner] IS NULL AND [LeaseUntil] IS NULL)");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_NextAttempt", "([ProcessingStatus] = 'Pending' AND [NextAttemptAt] IS NOT NULL) OR ([ProcessingStatus] <> 'Pending' AND [NextAttemptAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_ProcessedAt", "([ProcessingStatus] = 'Processed' AND [ProcessedAt] IS NOT NULL) OR ([ProcessingStatus] <> 'Processed' AND [ProcessedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_ProcessingStatus", "[ProcessingStatus] IN ('Pending','Processing','Processed','Quarantined') AND DATALENGTH([ProcessingStatus]) = LEN([ProcessingStatus])");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_RetryCount", "[RetryCount] BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_SchemaVersion", "[SchemaVersion] > 0");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_TimestampOrder", "[UpdatedAt] >= [CreatedAt] AND ([NextAttemptAt] IS NULL OR [NextAttemptAt] >= [CreatedAt]) AND ([LeaseUntil] IS NULL OR [LeaseUntil] > [CreatedAt]) AND ([ProcessedAt] IS NULL OR ([ProcessedAt] >= [CreatedAt] AND [ProcessedAt] <= [UpdatedAt]))");
+
+                            t.HasCheckConstraint("CK_OutboxEvents_Utc", "DATEPART(TZOFFSET, [OccurredAt]) = 0 AND DATEPART(TZOFFSET, [ExpiresAt]) = 0 AND DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([NextAttemptAt] IS NULL OR DATEPART(TZOFFSET, [NextAttemptAt]) = 0) AND ([LeaseUntil] IS NULL OR DATEPART(TZOFFSET, [LeaseUntil]) = 0) AND ([ProcessedAt] IS NULL OR DATEPART(TZOFFSET, [ProcessedAt]) = 0)");
                         });
                 });
 
@@ -2186,6 +2608,30 @@ namespace Solo_Mate_backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.DeliveryLog", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.DeviceToken", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceTokenId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.Notification", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId", "RecipientUserId")
+                        .HasPrincipalKey("NotificationId", "RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.DeviceToken", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.User", null)
@@ -2315,6 +2761,38 @@ namespace Solo_Mate_backend.Migrations
                         .WithMany()
                         .HasForeignKey("ConnectionId", "TargetMessageId")
                         .HasPrincipalKey("ConnectionId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Notification", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.OutboxEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.NotificationPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.NotificationPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.OutboxEvent", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

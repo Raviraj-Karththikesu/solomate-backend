@@ -98,6 +98,16 @@ public class AppDbContext : DbContext
 
     public DbSet<ListingReviewDecision> ListingReviewDecisions => Set<ListingReviewDecision>();
 
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
+
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+
+    public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
+
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<DeliveryLog> DeliveryLogs => Set<DeliveryLog>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -144,5 +154,10 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ProviderDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderReviewDecisionConfiguration());
         modelBuilder.ApplyConfiguration(new ListingReviewDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new DeviceTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new NotificationPreferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new OutboxEventConfiguration());
+        modelBuilder.ApplyConfiguration(new NotificationConfiguration());
+        modelBuilder.ApplyConfiguration(new DeliveryLogConfiguration());
     }
 }
