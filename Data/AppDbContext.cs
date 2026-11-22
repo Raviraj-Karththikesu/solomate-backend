@@ -108,6 +108,22 @@ public class AppDbContext : DbContext
 
     public DbSet<DeliveryLog> DeliveryLogs => Set<DeliveryLog>();
 
+    public DbSet<HelpRequest> HelpRequests => Set<HelpRequest>();
+
+    public DbSet<HelperAvailability> HelperAvailabilities => Set<HelperAvailability>();
+
+    public DbSet<HelperSkill> HelperSkills => Set<HelperSkill>();
+
+    public DbSet<HelpOffer> HelpOffers => Set<HelpOffer>();
+
+    public DbSet<HelpAssignment> HelpAssignments => Set<HelpAssignment>();
+
+    public DbSet<HelpStatusHistory> HelpStatusHistories => Set<HelpStatusHistory>();
+
+    public DbSet<HelpFeedback> HelpFeedbacks => Set<HelpFeedback>();
+
+    public DbSet<IdempotencyOperation> IdempotencyOperations => Set<IdempotencyOperation>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -159,5 +175,13 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new OutboxEventConfiguration());
         modelBuilder.ApplyConfiguration(new NotificationConfiguration());
         modelBuilder.ApplyConfiguration(new DeliveryLogConfiguration());
+        modelBuilder.ApplyConfiguration(new HelpRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new HelperAvailabilityConfiguration());
+        modelBuilder.ApplyConfiguration(new HelperSkillConfiguration());
+        modelBuilder.ApplyConfiguration(new HelpOfferConfiguration());
+        modelBuilder.ApplyConfiguration(new HelpAssignmentConfiguration());
+        modelBuilder.ApplyConfiguration(new HelpStatusHistoryConfiguration());
+        modelBuilder.ApplyConfiguration(new HelpFeedbackConfiguration());
+        modelBuilder.ApplyConfiguration(new IdempotencyOperationConfiguration());
     }
 }

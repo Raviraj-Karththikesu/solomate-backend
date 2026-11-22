@@ -6,13 +6,18 @@ namespace SoloMate.Jwt.SqlServerTests;
 
 internal sealed class TestDatabase(string server, int databaseId)
 {
-    internal const string Name = "SoloMate_Raviraj_JwtIntegration_697e996";
+    internal const string Name = "SoloMate_Raviraj_JwtIntegration_HelpMe_20261122";
     private static readonly string[] Approved =
     [
         "20261120103807_InitialSharedFoundation", "20261121043600_ProfileSettingsFoundation",
         "20261122044611_ConnectMeCoreFoundation", "20261122052525_ReportingAdminFoundation",
-        "20261122060726_ServiceProviderFoundation", "20261122072649_NotificationsFoundation"
+        "20261122060726_ServiceProviderFoundation", "20261122072649_NotificationsFoundation",
+        "20261122143826_HelpMeFoundation"
     ];
+
+    internal static bool HasApprovedMigrationInventory(
+        IEnumerable<string> migrations) =>
+        migrations.SequenceEqual(Approved);
 
     private static SqlConnection Connect(string catalog)
     {
