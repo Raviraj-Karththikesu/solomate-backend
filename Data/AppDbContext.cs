@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Configurations.Entities;
 using Solo_Mate_backend.Models;
 
@@ -78,6 +78,26 @@ public class AppDbContext : DbContext
 
     public DbSet<ChangeFeed> ChangeFeeds => Set<ChangeFeed>();
 
+    public DbSet<Report> Reports => Set<Report>();
+
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
+    public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
+
+    public DbSet<ProviderProfile> ProviderProfiles => Set<ProviderProfile>();
+
+    public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
+
+    public DbSet<ProviderListing> ProviderListings => Set<ProviderListing>();
+
+    public DbSet<ListingMedia> ListingMedia => Set<ListingMedia>();
+
+    public DbSet<ProviderDocument> ProviderDocuments => Set<ProviderDocument>();
+
+    public DbSet<ProviderReviewDecision> ProviderReviewDecisions => Set<ProviderReviewDecision>();
+
+    public DbSet<ListingReviewDecision> ListingReviewDecisions => Set<ListingReviewDecision>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -114,5 +134,15 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new MessageVisibilityConfiguration());
         modelBuilder.ApplyConfiguration(new MutationOperationConfiguration());
         modelBuilder.ApplyConfiguration(new ChangeFeedConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportConfiguration());
+        modelBuilder.ApplyConfiguration(new ReportDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminAuditEventConfiguration());
+        modelBuilder.ApplyConfiguration(new ProviderProfileConfiguration());
+        modelBuilder.ApplyConfiguration(new ServiceCategoryConfiguration());
+        modelBuilder.ApplyConfiguration(new ProviderListingConfiguration());
+        modelBuilder.ApplyConfiguration(new ListingMediaConfiguration());
+        modelBuilder.ApplyConfiguration(new ProviderDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new ProviderReviewDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new ListingReviewDecisionConfiguration());
     }
 }
