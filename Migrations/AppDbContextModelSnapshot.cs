@@ -143,6 +143,43 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("AuthAuditEvents", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("DiscoveryEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("NearMeEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("ShowOnlineStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("DiscoveryPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscoveryPreferences_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.District", b =>
                 {
                     b.Property<Guid>("DistrictId")
@@ -343,6 +380,101 @@ namespace Solo_Mate_backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.PersonalEmergencyContact", b =>
+                {
+                    b.Property<Guid>("ContactId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nchar(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("ContactId");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("PersonalEmergencyContacts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_CountryCode_Format", "[CountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]'");
+
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_Name_Nonblank", "[Name] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_PhoneNumber_Nonblank", "[PhoneNumber] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Profile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Bio")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nchar(2)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("PhotoMediaKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("Profiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Profiles_CountryCode_Format", "[CountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]'");
+
+                            t.HasCheckConstraint("CK_Profiles_CreatedAtUtc_Utc", "DATEPART(TZOFFSET, [CreatedAtUtc]) = 0");
+
+                            t.HasCheckConstraint("CK_Profiles_DisplayName_Nonblank", "[DisplayName] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Profiles_TimestampOrder", "[UpdatedAtUtc] >= [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_Profiles_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.RefreshSession", b =>
                 {
                     b.Property<Guid>("SessionId")
@@ -400,6 +532,21 @@ namespace Solo_Mate_backend.Migrations
 
                             t.HasCheckConstraint("CK_RefreshSessions_TokenHash_Length", "DATALENGTH([TokenHash]) = 32");
                         });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.SavedPlace", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AttractionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "AttractionId");
+
+                    b.HasIndex("AttractionId");
+
+                    b.ToTable("SavedPlaces", (string)null);
                 });
 
             modelBuilder.Entity("Solo_Mate_backend.Models.Trip", b =>
@@ -640,6 +787,49 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserInterest", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InterestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "InterestId");
+
+                    b.HasIndex("InterestId");
+
+                    b.ToTable("UserInterests", (string)null);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LanguageCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("ThemeMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UserPreferences_ThemeMode_Allowed", "[ThemeMode] COLLATE Latin1_General_100_BIN2 IN (N'Light', N'Dark', N'System') AND DATALENGTH([ThemeMode]) = 2 * LEN([ThemeMode])");
+
+                            t.HasCheckConstraint("CK_UserPreferences_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.VerificationChallenge", b =>
                 {
                     b.Property<Guid>("ChallengeId")
@@ -746,6 +936,15 @@ namespace Solo_Mate_backend.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.DiscoveryPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.ExternalIdentity", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.User", null)
@@ -782,6 +981,24 @@ namespace Solo_Mate_backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.PersonalEmergencyContact", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Profile", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.Profile", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.RefreshSession", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.User", null)
@@ -795,6 +1012,21 @@ namespace Solo_Mate_backend.Migrations
                         .HasForeignKey("Solo_Mate_backend.Models.RefreshSession", "ReplacedBySessionId", "UserId", "TokenFamilyId")
                         .HasPrincipalKey("Solo_Mate_backend.Models.RefreshSession", "SessionId", "UserId", "TokenFamilyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.SavedPlace", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Attraction", null)
+                        .WithMany()
+                        .HasForeignKey("AttractionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Solo_Mate_backend.Models.Trip", b =>
@@ -840,6 +1072,30 @@ namespace Solo_Mate_backend.Migrations
                         .WithMany()
                         .HasForeignKey("TripId", "DayId")
                         .HasPrincipalKey("TripId", "DayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserInterest", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Interest", null)
+                        .WithMany()
+                        .HasForeignKey("InterestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.UserPreference", "UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
