@@ -7,6 +7,9 @@ public sealed class TripListQuery
     [StringLength(20)]
     public string? Status { get; init; }
 
+    [StringLength(140)]
+    public string? Search { get; init; }
+
     [Range(1, int.MaxValue)]
     public int Page { get; init; } = 1;
 

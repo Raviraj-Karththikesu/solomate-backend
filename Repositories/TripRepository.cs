@@ -33,6 +33,17 @@ public sealed class TripRepository : ITripRepository
                 t.Status == query.Status);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            string search = query.Search.Trim();
+
+            trips = trips.Where(t =>
+                t.Title.Contains(search) ||
+                _context.Districts.Any(d =>
+                    d.DistrictId == t.DistrictId &&
+                    d.Name.Contains(search)));
+        }
+
         int totalCount = await trips.CountAsync(
             cancellationToken);
 

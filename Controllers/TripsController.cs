@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs.TripPlanning;
+using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
 using Solo_Mate_backend.Services.TripPlanning;
 
@@ -167,8 +168,7 @@ public sealed class TripsController : ControllerBase
             if (result.RouteStatus == "Unavailable")
             {
                 return StatusCode(
-                    StatusCodes
-                        .Status503ServiceUnavailable,
+                    StatusCodes.Status503ServiceUnavailable,
                     result);
             }
 
@@ -186,6 +186,147 @@ public sealed class TripsController : ControllerBase
                 exception.Message);
 
             return ValidationProblem(ModelState);
+        }
+    }
+
+    // POST: api/v1/trips
+
+    [HttpPost]
+    public Task<IActionResult> CreateTrip(
+        [FromBody] CreateTripRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ExecuteWriteAsync(
+            userId => _tripService.CreateTripAsync(
+                userId,
+                request,
+                cancellationToken),
+            isCreate: true,
+            cancellationToken);
+    }
+
+    // PUT: api/v1/trips/{tripId}
+
+    [HttpPut("{tripId:guid}")]
+    public Task<IActionResult> UpdateTrip(
+        Guid tripId,
+        [FromBody] UpdateTripRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ExecuteWriteAsync(
+            userId => _tripService.UpdateTripAsync(
+                userId,
+                tripId,
+                request,
+                cancellationToken),
+            isCreate: false,
+            cancellationToken);
+    }
+
+    private async Task<IActionResult> ExecuteWriteAsync(
+        Func<Guid, Task<TripWriteResult>> operation,
+        bool isCreate,
+        CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return Unauthorized();
+        }
+
+        var userId =
+            await _caller.ResolveTravelerUserIdAsync(
+                User,
+                cancellationToken);
+
+        if (!userId.HasValue ||
+            userId.Value == Guid.Empty)
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var result =
+                await operation(userId.Value);
+
+            switch (result.Outcome)
+            {
+                case TripWriteOutcome.Success:
+
+                    if (result.TripId is not Guid tripId ||
+                        tripId == Guid.Empty ||
+                        result.RowVersion is null ||
+                        result.RowVersion.Length != 8)
+                    {
+                        throw new InvalidOperationException(
+                            "Invalid trip persistence result.");
+                    }
+
+                    if (isCreate)
+                    {
+                        return CreatedAtAction(
+                            nameof(GetTripDetails),
+                            new { tripId },
+                            result);
+                    }
+
+                    return Ok(result);
+
+                case TripWriteOutcome.NotFound:
+
+                    return NotFound();
+
+                case TripWriteOutcome.ConcurrencyConflict:
+
+                    return Conflict(new
+                    {
+                        message =
+                            "The trip has been modified. " +
+                            "Reload it before updating."
+                    });
+
+                case TripWriteOutcome.InvalidState:
+
+                    return Conflict(new
+                    {
+                        message =
+                            "The operation is not permitted " +
+                            "in the current trip state."
+                    });
+
+                default:
+
+                    throw new InvalidOperationException(
+                        "Unknown trip write outcome.");
+            }
+        }
+        catch (ValidationException exception)
+        {
+            ModelState.AddModelError(
+                string.Empty,
+                exception.Message);
+
+            return ValidationProblem(ModelState);
+        }
+        catch (TripScheduleUnavailableException)
+        {
+            return Problem(
+                statusCode:
+                    StatusCodes.Status503ServiceUnavailable,
+                title:
+                    "Road routing is unavailable.",
+                detail:
+                    "The trip could not be saved. " +
+                    "Please try again later.");
+        }
+        catch (TripScheduleConflictException exception)
+        {
+            return Problem(
+                statusCode:
+                    StatusCodes.Status422UnprocessableEntity,
+                title:
+                    "Itinerary scheduling conflict.",
+                detail: exception.Message);
         }
     }
 }
