@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -72,6 +72,32 @@ public static class MessageMutationValidator
             currentUserId,
             messageId,
             request);
+
+        ChatAccessValidator.ValidateMessageOwnership(
+            currentUserId, senderId);
+    }
+
+    // Version-aware validation for the approved global deletion
+    // persistence contract. Runtime activation remains deferred.
+    public static void ValidateDeleteForEveryone(
+        Guid currentUserId,
+        Guid messageId,
+        Guid senderId,
+        DeleteForEveryoneRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ConnectMeValidator.ValidateId(
+            currentUserId, nameof(currentUserId));
+
+        ConnectMeValidator.ValidateId(
+            messageId, nameof(messageId));
+
+        ConnectMeValidator.ValidateOperationId(
+            request.OperationId);
+
+        ConnectMeValidator.ValidateVersion(
+            request.ExpectedVersion);
 
         ChatAccessValidator.ValidateMessageOwnership(
             currentUserId, senderId);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -60,6 +60,7 @@ public interface IConnectMeTransactionalRepository
         Guid actorId,
         Guid messageId,
         Guid operationId,
+        byte[] expectedVersion,
         string requestHash,
         CancellationToken cancellationToken = default);
 

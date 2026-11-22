@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -38,7 +38,7 @@ public interface IMessageService
     Task<MutationResultDto> DeleteForEveryoneAsync(
         Guid currentUserId,
         Guid messageId,
-        MutationOperationRequestDto request,
+        DeleteForEveryoneRequestDto request,
         CancellationToken cancellationToken = default);
 
     Task MarkDeliveredAsync(
