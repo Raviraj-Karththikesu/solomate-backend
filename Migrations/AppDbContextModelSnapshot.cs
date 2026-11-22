@@ -47,6 +47,136 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("ActivitySelections", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.AdminAuditEvent", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(80)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("AuditId");
+
+                    b.HasIndex("CreatedAt", "AuditId");
+
+                    b.HasIndex("Action", "CreatedAt", "AuditId");
+
+                    b.HasIndex("ActorUserId", "CreatedAt", "AuditId");
+
+                    b.HasIndex("TargetType", "TargetId", "CreatedAt", "AuditId");
+
+                    b.ToTable("AdminAuditEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AdminAuditEvents_Action_Nonblank", "[Action] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_AdminAuditEvents_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_AdminAuditEvents_TargetType_Nonblank", "[TargetType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Attachment", b =>
+                {
+                    b.Property<Guid>("AttachmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(127)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(127)");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("Pending")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("UploaderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("AttachmentId");
+
+                    b.HasIndex("UploaderId");
+
+                    b.HasIndex("ConnectionId", "MessageId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("Attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Attachments_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Attachments_MimeType_Nonblank", "[MimeType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Attachments_OriginalName_Nonblank", "[OriginalName] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Attachments_RevocationTime", "[RevokedAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_Attachments_RevokedAt_Utc", "DATEPART(TZOFFSET, [RevokedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Attachments_SizeBytes", "[SizeBytes] > 0");
+
+                            t.HasCheckConstraint("CK_Attachments_Status", "[Status] IN ('Pending', 'Ready', 'Rejected') AND DATALENGTH([Status]) = LEN([Status])");
+
+                            t.HasCheckConstraint("CK_Attachments_StorageKey_Nonblank", "[StorageKey] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.Attraction", b =>
                 {
                     b.Property<Guid>("AttractionId")
@@ -141,6 +271,318 @@ namespace Solo_Mate_backend.Migrations
                     b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("AuthAuditEvents", (string)null);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Block", b =>
+                {
+                    b.Property<Guid>("BlockId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BlockedId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BlockerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("BlockId");
+
+                    b.HasIndex("BlockedId", "BlockerId");
+
+                    b.HasIndex("BlockerId", "BlockedId")
+                        .IsUnique();
+
+                    b.ToTable("Blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Blocks_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Blocks_DifferentUsers", "[BlockerId] <> [BlockedId]");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ChangeFeed", b =>
+                {
+                    b.Property<Guid>("ChangeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AudienceUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ChangeSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("ChangeId");
+
+                    b.HasIndex("AudienceUserId");
+
+                    b.HasIndex("ConnectionId", "ChangeSequence")
+                        .IsUnique();
+
+                    b.HasIndex("ConnectionId", "MessageId");
+
+                    b.ToTable("ChangeFeeds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ChangeFeeds_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ChangeFeeds_EventType", "[EventType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND [EventType] NOT LIKE '%[^ -~]%'");
+
+                            t.HasCheckConstraint("CK_ChangeFeeds_PayloadJson", "ISJSON([PayloadJson]) = 1");
+
+                            t.HasCheckConstraint("CK_ChangeFeeds_Sequence", "[ChangeSequence] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Connection", b =>
+                {
+                    b.Property<Guid>("ConnectionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptedRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("LastChangeSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<long>("LastMessageSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("UserHighId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserLowId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ConnectionId");
+
+                    b.HasIndex("AcceptedRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("UserHighId", "UserLowId");
+
+                    b.HasIndex("UserLowId", "UserHighId")
+                        .IsUnique();
+
+                    b.ToTable("Connections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Connections_CanonicalPair", "LOWER(CONVERT(char(36), [UserLowId]) COLLATE Latin1_General_100_BIN2) < LOWER(CONVERT(char(36), [UserHighId]) COLLATE Latin1_General_100_BIN2)");
+
+                            t.HasCheckConstraint("CK_Connections_ChangeSequence", "[LastChangeSequence] >= 0");
+
+                            t.HasCheckConstraint("CK_Connections_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Connections_MessageSequence", "[LastMessageSequence] >= 0");
+
+                            t.HasCheckConstraint("CK_Connections_Status", "[Status] IN ('Active', 'Disconnected') AND DATALENGTH([Status]) = LEN([Status])");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ConnectionRequest", b =>
+                {
+                    b.Property<Guid>("RequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("PairKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(73)
+                        .IsUnicode(false)
+                        .HasColumnType("char(73)")
+                        .HasComputedColumnSql("CONVERT(char(73), CASE WHEN LOWER(CONVERT(char(36), [SenderId]) COLLATE Latin1_General_100_BIN2) < LOWER(CONVERT(char(36), [RecipientId]) COLLATE Latin1_General_100_BIN2) THEN LOWER(CONVERT(char(36), [SenderId]) COLLATE Latin1_General_100_BIN2) + '|' + LOWER(CONVERT(char(36), [RecipientId]) COLLATE Latin1_General_100_BIN2) ELSE LOWER(CONVERT(char(36), [RecipientId]) COLLATE Latin1_General_100_BIN2) + '|' + LOWER(CONVERT(char(36), [SenderId]) COLLATE Latin1_General_100_BIN2) END) COLLATE Latin1_General_100_BIN2", true)
+                        .IsFixedLength();
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RespondedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("Pending")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("RequestId");
+
+                    b.HasIndex("PairKey")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.HasIndex("RecipientId", "Status", "CreatedAt", "RequestId");
+
+                    b.HasIndex("SenderId", "Status", "CreatedAt", "RequestId");
+
+                    b.ToTable("ConnectionRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ConnectionRequests_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ConnectionRequests_DifferentUsers", "[SenderId] <> [RecipientId]");
+
+                            t.HasCheckConstraint("CK_ConnectionRequests_RespondedAt_Utc", "DATEPART(TZOFFSET, [RespondedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ConnectionRequests_ResponseState", "([Status] = 'Pending' AND [RespondedAt] IS NULL) OR ([Status] <> 'Pending' AND [RespondedAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ConnectionRequests_ResponseTime", "[RespondedAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_ConnectionRequests_Status", "[Status] IN ('Pending', 'Accepted', 'Declined', 'Cancelled') AND DATALENGTH([Status]) = LEN([Status])");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ConversationPreference", b =>
+                {
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("HiddenFromInbox")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsArchived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsMuted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsPinned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<long>("LastClearedSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<bool>("MarkedUnread")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("PinnedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ConnectionId", "UserId");
+
+                    b.HasIndex("UserId", "ConnectionId");
+
+                    b.ToTable("ConversationPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ConversationPreferences_Cutoff", "[LastClearedSequence] >= 0");
+
+                            t.HasCheckConstraint("CK_ConversationPreferences_Pin", "([IsPinned] = 1 AND [PinnedAt] IS NOT NULL) OR ([IsPinned] = 0 AND [PinnedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_ConversationPreferences_PinnedAt_Utc", "DATEPART(TZOFFSET, [PinnedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ConversationPreferences_UpdatedAt_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("DiscoveryEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("NearMeEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("ShowOnlineStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("DiscoveryPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscoveryPreferences_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
                 });
 
             modelBuilder.Entity("Solo_Mate_backend.Models.District", b =>
@@ -260,6 +702,99 @@ namespace Solo_Mate_backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.ListingMedia", b =>
+                {
+                    b.Property<Guid>("MediaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("MediaId");
+
+                    b.HasIndex("ListingId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("ListingMedia", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ListingMedia_MediaType_Nonblank", "[MediaType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ListingMedia_SortOrder", "[SortOrder] >= 0");
+
+                            t.HasCheckConstraint("CK_ListingMedia_StorageKey_Nonblank", "[StorageKey] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ListingReviewDecision", b =>
+                {
+                    b.Property<Guid>("DecisionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("ExpectedVersion")
+                        .IsRequired()
+                        .HasColumnType("binary(8)");
+
+                    b.Property<string>("InternalNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("DecisionId");
+
+                    b.HasIndex("AdminUserId", "CreatedAt");
+
+                    b.HasIndex("ListingId", "ExpectedVersion")
+                        .IsUnique();
+
+                    b.HasIndex("ListingId", "CreatedAt", "DecisionId");
+
+                    b.ToTable("ListingReviewDecisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ListingReviewDecisions_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ListingReviewDecisions_Decision", "[Decision] IN ('Approved', 'ChangesRequested', 'Rejected') AND DATALENGTH([Decision]) = LEN([Decision])");
+
+                            t.HasCheckConstraint("CK_ListingReviewDecisions_Reason_Nonblank", "[Reason] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.Location", b =>
                 {
                     b.Property<Guid>("LocationId")
@@ -294,6 +829,205 @@ namespace Solo_Mate_backend.Migrations
                             t.HasCheckConstraint("CK_Locations_Latitude_Range", "[Latitude] >= -90 AND [Latitude] <= 90");
 
                             t.HasCheckConstraint("CK_Locations_Longitude_Range", "[Longitude] >= -180 AND [Longitude] <= 180");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Message", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClientMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedForEveryoneAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("IsForwarded")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ReplyToMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("ConnectionId", "ReplyToMessageId");
+
+                    b.HasIndex("ConnectionId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("SenderId", "ClientMessageId")
+                        .IsUnique();
+
+                    b.ToTable("Messages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Messages_Content", "([DeletedForEveryoneAt] IS NOT NULL AND [Text] IS NULL AND [PayloadJson] IS NULL) OR ([DeletedForEveryoneAt] IS NULL AND (([Kind] = 'Text' AND [Text] IS NOT NULL AND [Text] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Image', 'Pdf') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Location', 'Contact') AND [PayloadJson] IS NOT NULL)))");
+
+                            t.HasCheckConstraint("CK_Messages_DeletedForEveryoneAt_Utc", "DATEPART(TZOFFSET, [DeletedForEveryoneAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Messages_DeletionTime", "[DeletedForEveryoneAt] >= [SentAt] AND ([EditedAt] IS NULL OR [DeletedForEveryoneAt] >= [EditedAt])");
+
+                            t.HasCheckConstraint("CK_Messages_EditTime", "[EditedAt] >= [SentAt]");
+
+                            t.HasCheckConstraint("CK_Messages_EditedAt_Utc", "DATEPART(TZOFFSET, [EditedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Messages_Kind", "[Kind] IN ('Text', 'Image', 'Pdf', 'Location', 'Contact') AND DATALENGTH([Kind]) = LEN([Kind])");
+
+                            t.HasCheckConstraint("CK_Messages_PayloadJson", "ISJSON([PayloadJson]) = 1");
+
+                            t.HasCheckConstraint("CK_Messages_Reply", "[ReplyToMessageId] <> [MessageId]");
+
+                            t.HasCheckConstraint("CK_Messages_RequestHash_Length", "DATALENGTH([RequestHash]) = 32");
+
+                            t.HasCheckConstraint("CK_Messages_SentAt_Utc", "DATEPART(TZOFFSET, [SentAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Messages_Sequence", "[Sequence] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MessageReceipt", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("MessageId", "RecipientId");
+
+                    b.HasIndex("RecipientId");
+
+                    b.ToTable("MessageReceipts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MessageReceipts_DeliveredAt_Utc", "DATEPART(TZOFFSET, [DeliveredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_MessageReceipts_ReadAt_Utc", "DATEPART(TZOFFSET, [ReadAt]) = 0");
+
+                            t.HasCheckConstraint("CK_MessageReceipts_ReadTime", "[ReadAt] IS NULL OR ([DeliveredAt] IS NOT NULL AND [ReadAt] >= [DeliveredAt])");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MessageVisibility", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("HiddenAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("MessageId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MessageVisibilities", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MessageVisibilities_HiddenAt_Utc", "DATEPART(TZOFFSET, [HiddenAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MutationOperation", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long?>("FixedCutoffSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OperationType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("TargetMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "OperationId");
+
+                    b.HasIndex("ConnectionId", "TargetMessageId");
+
+                    b.ToTable("MutationOperations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MutationOperations_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_MutationOperations_Cutoff", "[FixedCutoffSequence] >= 0");
+
+                            t.HasCheckConstraint("CK_MutationOperations_OperationType", "[OperationType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND [OperationType] NOT LIKE '%[^ -~]%'");
+
+                            t.HasCheckConstraint("CK_MutationOperations_RequestHash_Length", "DATALENGTH([RequestHash]) = 32");
+
+                            t.HasCheckConstraint("CK_MutationOperations_ResultJson", "ISJSON([ResultJson]) = 1");
                         });
                 });
 
@@ -340,6 +1074,347 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("PasswordResetTokens", null, t =>
                         {
                             t.HasCheckConstraint("CK_PasswordResetTokens_TokenHash_Length", "DATALENGTH([TokenHash]) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.PersonalEmergencyContact", b =>
+                {
+                    b.Property<Guid>("ContactId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nchar(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("ContactId");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("PersonalEmergencyContacts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_CountryCode_Format", "[CountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]'");
+
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_Name_Nonblank", "[Name] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_PersonalEmergencyContacts_PhoneNumber_Nonblank", "[PhoneNumber] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Profile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Bio")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nchar(2)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("PhotoMediaKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("Profiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Profiles_CountryCode_Format", "[CountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]'");
+
+                            t.HasCheckConstraint("CK_Profiles_CreatedAtUtc_Utc", "DATEPART(TZOFFSET, [CreatedAtUtc]) = 0");
+
+                            t.HasCheckConstraint("CK_Profiles_DisplayName_Nonblank", "[DisplayName] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Profiles_TimestampOrder", "[UpdatedAtUtc] >= [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_Profiles_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderDocument", b =>
+                {
+                    b.Property<Guid>("DocumentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid>("ProviderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("DocumentId");
+
+                    b.HasIndex("ProviderId", "DocumentType");
+
+                    b.ToTable("ProviderDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderDocuments_DocumentType_Nonblank", "[DocumentType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ProviderDocuments_ExpiresAt_Utc", "DATEPART(TZOFFSET, [ExpiresAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ProviderDocuments_StorageKey_Nonblank", "[StorageKey] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderListing", b =>
+                {
+                    b.Property<Guid>("ListingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CurrencyCode")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ListingType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("LocationLabel")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("PriceMax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("PriceMin")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ProviderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Draft")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ListingId");
+
+                    b.HasIndex("CategoryId", "Status");
+
+                    b.HasIndex("ProviderId", "Status");
+
+                    b.HasIndex("ProviderId", "UpdatedAt", "ListingId");
+
+                    b.HasIndex("Status", "UpdatedAt", "ListingId");
+
+                    b.ToTable("ProviderListings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderListings_CurrencyCode_Format", "[CurrencyCode] IS NULL OR (DATALENGTH([CurrencyCode]) = 3 AND [CurrencyCode] LIKE '[A-Z][A-Z][A-Z]')");
+
+                            t.HasCheckConstraint("CK_ProviderListings_ListingType_Nonblank", "[ListingType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ProviderListings_PriceMax", "[PriceMax] IS NULL OR [PriceMax] >= 0");
+
+                            t.HasCheckConstraint("CK_ProviderListings_PriceMin", "[PriceMin] IS NULL OR [PriceMin] >= 0");
+
+                            t.HasCheckConstraint("CK_ProviderListings_PriceRange", "[PriceMin] IS NULL OR [PriceMax] IS NULL OR [PriceMin] <= [PriceMax]");
+
+                            t.HasCheckConstraint("CK_ProviderListings_Status", "[Status] IN ('Draft', 'PendingReview', 'Published', 'ChangesRequested', 'Rejected', 'Unpublished', 'Archived') AND DATALENGTH([Status]) = LEN([Status])");
+
+                            t.HasCheckConstraint("CK_ProviderListings_Title_Nonblank", "[Title] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ProviderListings_UpdatedAt_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderProfile", b =>
+                {
+                    b.Property<Guid>("ProviderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Draft")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ProviderId");
+
+                    b.HasIndex("OwnerUserId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "UpdatedAt", "ProviderId");
+
+                    b.ToTable("ProviderProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderProfiles_BusinessName_Nonblank", "[BusinessName] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ProviderProfiles_Status", "[Status] IN ('Draft', 'PendingReview', 'Approved', 'ChangesRequested', 'Rejected', 'Suspended') AND DATALENGTH([Status]) = LEN([Status])");
+
+                            t.HasCheckConstraint("CK_ProviderProfiles_SubmittedAt_Utc", "DATEPART(TZOFFSET, [SubmittedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ProviderProfiles_TimestampOrder", "[SubmittedAt] IS NULL OR [UpdatedAt] >= [SubmittedAt]");
+
+                            t.HasCheckConstraint("CK_ProviderProfiles_UpdatedAt_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderReviewDecision", b =>
+                {
+                    b.Property<Guid>("DecisionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("ExpectedVersion")
+                        .IsRequired()
+                        .HasColumnType("binary(8)");
+
+                    b.Property<string>("InternalNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("ProviderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("DecisionId");
+
+                    b.HasIndex("AdminUserId", "CreatedAt");
+
+                    b.HasIndex("ProviderId", "ExpectedVersion")
+                        .IsUnique();
+
+                    b.HasIndex("ProviderId", "CreatedAt", "DecisionId");
+
+                    b.ToTable("ProviderReviewDecisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderReviewDecisions_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ProviderReviewDecisions_Decision", "[Decision] IN ('Approved', 'ChangesRequested', 'Rejected') AND DATALENGTH([Decision]) = LEN([Decision])");
+
+                            t.HasCheckConstraint("CK_ProviderReviewDecisions_Reason_Nonblank", "[Reason] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
                         });
                 });
 
@@ -399,6 +1474,212 @@ namespace Solo_Mate_backend.Migrations
                             t.HasCheckConstraint("CK_RefreshSessions_NotSelfReplaced", "[ReplacedBySessionId] IS NULL OR [ReplacedBySessionId] <> [SessionId]");
 
                             t.HasCheckConstraint("CK_RefreshSessions_TokenHash_Length", "DATALENGTH([TokenHash]) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Report", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ReportedUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReporterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("Open")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("ReportId");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("CreatedAt", "ReportId");
+
+                    b.HasIndex("ReportedUserId", "CreatedAt", "ReportId");
+
+                    b.HasIndex("ReporterId", "CreatedAt", "ReportId");
+
+                    b.HasIndex("Status", "CreatedAt", "ReportId");
+
+                    b.HasIndex("Origin", "Category", "CreatedAt", "ReportId");
+
+                    b.ToTable("Reports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Reports_Category_Nonblank", "[Category] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Reports_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Reports_DifferentUsers", "[ReporterId] <> [ReportedUserId]");
+
+                            t.HasCheckConstraint("CK_Reports_Origin_Nonblank", "[Origin] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_Reports_Status", "[Status] IN ('Open', 'Reviewing', 'Resolved', 'Dismissed') AND DATALENGTH([Status]) = LEN([Status])");
+
+                            t.HasCheckConstraint("CK_Reports_UpdateTime", "[UpdatedAtUtc] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_Reports_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ReportDecision", b =>
+                {
+                    b.Property<Guid>("DecisionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("DecisionId");
+
+                    b.HasIndex("ReportId")
+                        .IsUnique();
+
+                    b.HasIndex("AdminUserId", "CreatedAt");
+
+                    b.ToTable("ReportDecisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReportDecisions_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ReportDecisions_Decision", "[Decision] IN ('Resolved', 'Dismissed') AND DATALENGTH([Decision]) = LEN([Decision])");
+
+                            t.HasCheckConstraint("CK_ReportDecisions_Reason_Nonblank", "[Reason] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.SavedPlace", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AttractionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "AttractionId");
+
+                    b.HasIndex("AttractionId");
+
+                    b.ToTable("SavedPlaces", (string)null);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ServiceCategory", b =>
+                {
+                    b.Property<Guid>("CategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SafetyRuleCode")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("CategoryId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive", "Name", "CategoryId");
+
+                    b.ToTable("ServiceCategories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ServiceCategories_CreatedAt_Utc", "DATEPART(TZOFFSET, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_ServiceCategories_Name_Nonblank", "[Name] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ServiceCategories_Slug_Format", "DATALENGTH([Slug]) > 0 AND DATALENGTH([Slug]) = LEN([Slug]) AND [Slug] NOT LIKE '%[^a-z0-9-]%' AND [Slug] NOT LIKE '-%' AND [Slug] NOT LIKE '%-' AND [Slug] NOT LIKE '%--%'");
+
+                            t.HasCheckConstraint("CK_ServiceCategories_TimestampOrder", "[UpdatedAt] >= [CreatedAt]");
+
+                            t.HasCheckConstraint("CK_ServiceCategories_UpdatedAt_Utc", "DATEPART(TZOFFSET, [UpdatedAt]) = 0");
                         });
                 });
 
@@ -640,6 +1921,49 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserInterest", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InterestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "InterestId");
+
+                    b.HasIndex("InterestId");
+
+                    b.ToTable("UserInterests", (string)null);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LanguageCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("ThemeMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UserPreferences_ThemeMode_Allowed", "[ThemeMode] COLLATE Latin1_General_100_BIN2 IN (N'Light', N'Dark', N'System') AND DATALENGTH([ThemeMode]) = 2 * LEN([ThemeMode])");
+
+                            t.HasCheckConstraint("CK_UserPreferences_UpdatedAtUtc_Utc", "DATEPART(TZOFFSET, [UpdatedAtUtc]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.VerificationChallenge", b =>
                 {
                     b.Property<Guid>("ChallengeId")
@@ -714,6 +2038,36 @@ namespace Solo_Mate_backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.AdminAuditEvent", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Attachment", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "MessageId")
+                        .HasPrincipalKey("ConnectionId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.Attraction", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.District", null)
@@ -746,6 +2100,101 @@ namespace Solo_Mate_backend.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.Block", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ChangeFeed", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AudienceUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "MessageId")
+                        .HasPrincipalKey("ConnectionId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Connection", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.ConnectionRequest", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.Connection", "AcceptedRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserHighId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserLowId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ConnectionRequest", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ConversationPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.DiscoveryPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.DiscoveryPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.ExternalIdentity", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.User", null)
@@ -764,6 +2213,30 @@ namespace Solo_Mate_backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.ListingMedia", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.ProviderListing", null)
+                        .WithMany()
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ListingReviewDecision", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.ProviderListing", null)
+                        .WithMany()
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.Location", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.District", null)
@@ -773,11 +2246,149 @@ namespace Solo_Mate_backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.Message", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "ReplyToMessageId")
+                        .HasPrincipalKey("ConnectionId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MessageReceipt", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MessageVisibility", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.MutationOperation", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId", "TargetMessageId")
+                        .HasPrincipalKey("ConnectionId", "MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.PasswordResetToken", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.PersonalEmergencyContact", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Profile", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.Profile", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderDocument", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.ProviderProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderListing", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.ServiceCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.ProviderProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderProfile", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.ProviderProfile", "OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ProviderReviewDecision", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.ProviderProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -795,6 +2406,56 @@ namespace Solo_Mate_backend.Migrations
                         .HasForeignKey("Solo_Mate_backend.Models.RefreshSession", "ReplacedBySessionId", "UserId", "TokenFamilyId")
                         .HasPrincipalKey("Solo_Mate_backend.Models.RefreshSession", "SessionId", "UserId", "TokenFamilyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.Report", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.ReportDecision", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.Report", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.ReportDecision", "ReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.SavedPlace", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Attraction", null)
+                        .WithMany()
+                        .HasForeignKey("AttractionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Solo_Mate_backend.Models.Trip", b =>
@@ -840,6 +2501,30 @@ namespace Solo_Mate_backend.Migrations
                         .WithMany()
                         .HasForeignKey("TripId", "DayId")
                         .HasPrincipalKey("TripId", "DayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserInterest", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Interest", null)
+                        .WithMany()
+                        .HasForeignKey("InterestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.UserPreference", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.User", null)
+                        .WithOne()
+                        .HasForeignKey("Solo_Mate_backend.Models.UserPreference", "UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
