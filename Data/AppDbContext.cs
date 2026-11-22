@@ -46,6 +46,18 @@ public class AppDbContext : DbContext
     public DbSet<ActivitySelection> ActivitySelections =>
         Set<ActivitySelection>();
 
+    public DbSet<Profile> Profiles => Set<Profile>();
+
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
+
+    public DbSet<UserInterest> UserInterests => Set<UserInterest>();
+
+    public DbSet<PersonalEmergencyContact> PersonalEmergencyContacts => Set<PersonalEmergencyContact>();
+
+    public DbSet<SavedPlace> SavedPlaces => Set<SavedPlace>();
+
+    public DbSet<DiscoveryPreference> DiscoveryPreferences => Set<DiscoveryPreference>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -66,5 +78,11 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ItineraryDayConfiguration());
         modelBuilder.ApplyConfiguration(new TripStopConfiguration());
         modelBuilder.ApplyConfiguration(new ActivitySelectionConfiguration());
+        modelBuilder.ApplyConfiguration(new ProfileConfiguration());
+        modelBuilder.ApplyConfiguration(new UserPreferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new UserInterestConfiguration());
+        modelBuilder.ApplyConfiguration(new PersonalEmergencyContactConfiguration());
+        modelBuilder.ApplyConfiguration(new SavedPlaceConfiguration());
+        modelBuilder.ApplyConfiguration(new DiscoveryPreferenceConfiguration());
     }
 }
