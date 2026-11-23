@@ -1,4 +1,3 @@
-
 using Solo_Mate_backend.Configurations;
 using Solo_Mate_backend.Hubs;
 using Solo_Mate_backend.Interfaces.Repositories;
@@ -7,11 +6,17 @@ using Solo_Mate_backend.Middleware;
 using Solo_Mate_backend.Repositories;
 using Solo_Mate_backend.Services;
 using Solo_Mate_backend.Services.Authentication;
+using Solo_Mate_backend.Services.TripPlanning;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers and SignalR
-builder.Services.AddControllers();
+var tripPlanningEnabled = builder.Configuration.GetValue<bool>("TripPlanning:Enabled");
+
+builder.Services.AddControllers()
+    .ConfigureApplicationPartManager(manager =>
+        manager.FeatureProviders.Add(
+            new TripPlanningControllerFeatureProvider(tripPlanningEnabled)));
 builder.Services.AddSignalR();
 
 // CORS
@@ -48,6 +53,18 @@ if (jwtEnabled)
         builder.Configuration);
 }
 
+// Trip Planning stays dormant unless explicitly enabled for an approved local test.
+if (tripPlanningEnabled)
+{
+    TripPlanningRuntimeGuard.ValidateConfiguration(
+        builder.Environment, builder.Configuration, jwtEnabled);
+
+    builder.Services.AddTripPlanningModule(
+        TripPlanningApprovedPolicies.CreateWritePolicy(),
+        TripPlanningApprovedPolicies.CreateLifecyclePolicy(),
+        TripPlanningApprovedPolicies.CreateSchedulingOptions());
+}
+
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -56,6 +73,12 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// Verify the database before opening the HTTP listener. Never apply migrations here.
+if (tripPlanningEnabled)
+{
+    await TripPlanningRuntimeGuard.VerifyDatabaseAsync(app.Services, app.Configuration);
+}
 
 // Global exception handling
 app.UseMiddleware<ExceptionMiddleware>();

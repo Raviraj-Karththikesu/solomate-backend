@@ -2,6 +2,8 @@
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.TripPlanning;
+using Solo_Mate_backend.Enums;
+using Solo_Mate_backend.Models;
 using Solo_Mate_backend.Interfaces.Repositories;
 
 namespace Solo_Mate_backend.Repositories;
@@ -15,6 +17,44 @@ public sealed class TripRepository : ITripRepository
         _context = context;
     }
 
+    public async Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
+        Guid userId,
+        DateOnly sriLankaToday,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("A valid traveler identifier is required.", nameof(userId));
+
+        return await (
+            from trip in _context.Trips.AsNoTracking()
+            join district in _context.Districts.AsNoTracking()
+                on trip.DistrictId equals district.DistrictId
+            where trip.UserId == userId
+                && !trip.IsDeleted
+                && trip.Status == "Saved"
+                && trip.StartDate >= sriLankaToday
+                && _context.Users.Any(user => user.UserId == userId
+                    && user.IsActive
+                    && user.Role == UserRole.Traveler
+                    && !_context.Set<AccountRestriction>()
+                        .Any(restriction =>
+                            restriction.UserId == user.UserId
+                            && restriction.EndedAt == null))
+            orderby trip.StartDate, trip.TripId
+            select new UpcomingTripSummaryDto
+            {
+                TripId = trip.TripId,
+                Title = trip.Title,
+                DistrictId = trip.DistrictId,
+                DistrictName = district.Name,
+                StartDate = trip.StartDate,
+                EndDate = trip.EndDate,
+                Status = trip.Status
+            })
+            .Take(3)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<PagedResultDto<TripListItemDto>>
         GetByUserIdAsync(
             Guid userId,
@@ -25,7 +65,15 @@ public sealed class TripRepository : ITripRepository
             .AsNoTracking()
             .Where(t =>
                 t.UserId == userId &&
-                !t.IsDeleted);
+                !t.IsDeleted &&
+                _context.Users.Any(user =>
+                    user.UserId == userId &&
+                    user.IsActive &&
+                    user.Role == UserRole.Traveler &&
+                    !_context.Set<AccountRestriction>()
+                        .Any(restriction =>
+                            restriction.UserId == user.UserId &&
+                            restriction.EndedAt == null)));
 
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
@@ -160,7 +208,15 @@ public sealed class TripRepository : ITripRepository
 
             where t.TripId == tripId &&
                   t.UserId == userId &&
-                  !t.IsDeleted
+                  !t.IsDeleted &&
+                  _context.Users.Any(user =>
+                      user.UserId == userId &&
+                      user.IsActive &&
+                      user.Role == UserRole.Traveler &&
+                      !_context.Set<AccountRestriction>()
+                          .Any(restriction =>
+                              restriction.UserId == user.UserId &&
+                              restriction.EndedAt == null))
 
             select new
             {
@@ -349,6 +405,12 @@ public sealed class TripRepository : ITripRepository
             UpdatedAtUtc =
                 trip.UpdatedAtUtc ??
                 trip.CreatedAtUtc,
+
+            // No approved opening-hours dataset is available in this release.
+            // Recompute this limitation on reads; do not invent or persist hours.
+            Warnings = stops.Count == 0
+                ? Array.Empty<string>()
+                : new[] { "Attraction opening hours are unverified. Confirm actual availability before travel." },
 
             RowVersion = trip.RowVersion
         };

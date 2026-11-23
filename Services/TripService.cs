@@ -37,6 +37,20 @@ public sealed class TripService : ITripService
         _policy = policy;
     }
 
+    // The user identifier must come from authenticated server-side context.
+    public Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
+        Guid userId, CancellationToken cancellationToken = default)
+    {
+        ValidateUserId(userId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var sriLankaToday = DateOnly.FromDateTime(
+            DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).DateTime);
+
+        return _tripRepository.GetUpcomingTripsAsync(
+            userId, sriLankaToday, cancellationToken);
+    }
+
     public Task<PagedResultDto<TripListItemDto>> GetMyTripsAsync(
         Guid userId, TripListQuery query,
         CancellationToken cancellationToken = default)
@@ -81,8 +95,12 @@ public sealed class TripService : ITripService
         }
 
         var plan = await _writePlanFactory.BuildAsync(request, cancellationToken);
-        var schedule = await _schedulingService.BuildAsync(plan, cancellationToken);
-        return await _tripWriteRepository.CreateAsync(userId, plan, schedule, cancellationToken);
+        TripPlanningApprovedPolicies.ValidateDuration(plan.StartDate, plan.EndDate);
+        var schedule = await _schedulingService.BuildWithWarningsAsync(plan, cancellationToken);
+        var result = await _tripWriteRepository.CreateAsync(userId, plan, schedule.Days, cancellationToken);
+        return result.Outcome == TripWriteOutcome.Success
+            ? result with { Warnings = schedule.Warnings }
+            : result;
     }
 
     public async Task<TripWriteResult> UpdateTripAsync(
@@ -115,8 +133,12 @@ public sealed class TripService : ITripService
         }
 
         var plan = await _writePlanFactory.BuildAsync(request, cancellationToken);
-        var schedule = await _schedulingService.BuildAsync(plan, cancellationToken);
-        return await _tripWriteRepository.UpdateAsync(userId, tripId, plan, schedule, cancellationToken);
+        TripPlanningApprovedPolicies.ValidateDuration(plan.StartDate, plan.EndDate);
+        var schedule = await _schedulingService.BuildWithWarningsAsync(plan, cancellationToken);
+        var result = await _tripWriteRepository.UpdateAsync(userId, tripId, plan, schedule.Days, cancellationToken);
+        return result.Outcome == TripWriteOutcome.Success
+            ? result with { Warnings = schedule.Warnings }
+            : result;
     }
 
     private static string? NormalizeStatus(string? status)

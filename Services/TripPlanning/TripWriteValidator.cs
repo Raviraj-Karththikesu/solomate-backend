@@ -159,6 +159,12 @@ public sealed class TripWriteValidator
                 $"{fieldName} must use manual or gps source.");
         }
 
+        if (location.Source == "gps")
+        {
+            errors.Add(
+                $"{fieldName}: Private GPS trip storage is not enabled in this release.");
+        }
+
         if (!location.Latitude.HasValue ||
             !location.Longitude.HasValue)
         {

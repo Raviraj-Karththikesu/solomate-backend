@@ -76,7 +76,8 @@ public sealed class TripLifecycleRepository
 
         try
         {
-            // Confirm that the traveler is still active.
+            // Confirm that the traveler is still active
+            // and has no active account restriction.
 
             bool validTraveler =
                 await _context.Users
@@ -84,7 +85,11 @@ public sealed class TripLifecycleRepository
                     .AnyAsync(user =>
                         user.UserId == userId &&
                         user.IsActive &&
-                        user.Role == UserRole.Traveler,
+                        user.Role == UserRole.Traveler &&
+                        !_context.Set<AccountRestriction>()
+                            .Any(restriction =>
+                                restriction.UserId == user.UserId &&
+                                restriction.EndedAt == null),
                         cancellationToken);
 
             if (!validTraveler)
@@ -125,6 +130,27 @@ public sealed class TripLifecycleRepository
             {
                 return new TripWriteResult(
                     TripWriteOutcome.InvalidState);
+            }
+
+            // The released schema contains only the following known direct
+            // Trip relationships. An added cross-module relationship needs
+            // an approved dependency policy before cancellation/deletion.
+            // This is a schema guard, not a substitute for checks on indirect
+            // or external dependencies when those contracts become available.
+            if (operation is TripLifecycleOperation.Cancel or TripLifecycleOperation.Delete)
+            {
+                bool hasUnreviewedDependency = _context.Model.GetEntityTypes()
+                    .SelectMany(entity => entity.GetForeignKeys())
+                    .Any(foreignKey =>
+                        foreignKey.PrincipalEntityType.ClrType == typeof(Trip) &&
+                        foreignKey.DeclaringEntityType.ClrType != typeof(ItineraryDay) &&
+                        foreignKey.DeclaringEntityType.ClrType != typeof(TripStop) &&
+                        foreignKey.DeclaringEntityType.ClrType != typeof(ActivitySelection));
+
+                if (hasUnreviewedDependency)
+                {
+                    return new TripWriteResult(TripWriteOutcome.InvalidState);
+                }
             }
 
             // Starting requires an active itinerary

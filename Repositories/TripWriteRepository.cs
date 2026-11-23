@@ -127,7 +127,11 @@ public sealed class TripWriteRepository
                     .AnyAsync(user =>
                         user.UserId == travelerUserId &&
                         user.IsActive &&
-                        user.Role == UserRole.Traveler,
+                        user.Role == UserRole.Traveler &&
+                        !_context.Set<AccountRestriction>()
+                            .Any(restriction =>
+                                restriction.UserId == user.UserId &&
+                                restriction.EndedAt == null),
                         cancellationToken);
 
             if (!validTraveler)
@@ -184,6 +188,19 @@ public sealed class TripWriteRepository
                 {
                     return new TripWriteResult(
                         TripWriteOutcome.InvalidState);
+                }
+
+                // General itinerary editing is restricted to planning-only stops.
+                // Preserve any historical or non-pending activity, including
+                // an inconsistent legacy Saved/Draft trip, by failing closed.
+                bool hasHistoricalActivity = await _context.TripStops
+                    .AsNoTracking()
+                    .AnyAsync(stop => stop.TripId == trip.TripId &&
+                        stop.StopStatus != "Pending", cancellationToken);
+
+                if (hasHistoricalActivity)
+                {
+                    return new TripWriteResult(TripWriteOutcome.InvalidState);
                 }
 
                 // Apply EF Core concurrency protection.
@@ -512,6 +529,8 @@ public sealed class TripWriteRepository
             throw new ValidationException(
                 "Invalid trip date range.");
         }
+
+        TripPlanningApprovedPolicies.ValidateDuration(plan.StartDate, plan.EndDate);
 
         string? travelMode =
             _policy.AllowedTravelModes.FirstOrDefault(
