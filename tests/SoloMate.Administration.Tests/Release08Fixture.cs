@@ -122,6 +122,7 @@ internal sealed class Release08AuditFault : Exception;
 internal sealed class Release08SaveProbe : SaveChangesInterceptor
 {
     internal Guid? RejectAuditFor { get; set; }
+    internal Guid? RejectModerationAuditFor { get; set; }
     internal bool PauseAuthenticationSave { get; set; }
     internal TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -133,6 +134,12 @@ internal sealed class Release08SaveProbe : SaveChangesInterceptor
         if (RejectAuditFor is Guid target && tracker.Entries<AdminAuditEvent>().Any(e =>
             e.State == EntityState.Added && e.Entity.TargetId == target && e.Entity.Action == "UserSuspended"))
             throw new Release08AuditFault();
+        if (RejectModerationAuditFor is Guid moderationTarget &&
+            tracker.Entries<AdminAuditEvent>().Any(e =>
+                e.State == EntityState.Added &&
+                e.Entity.TargetId == moderationTarget))
+            throw new Release08AuditFault();
+
         if (PauseAuthenticationSave && tracker.Entries<RefreshSession>().Any(e => e.State == EntityState.Added))
         {
             PauseAuthenticationSave = false;

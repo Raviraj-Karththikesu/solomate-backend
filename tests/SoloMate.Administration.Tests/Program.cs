@@ -31,6 +31,13 @@ internal static class Program
 
     internal static async Task Main(string[] args)
     {
+        if (args is ["--release08-moderation"])
+        {
+            await Release08AccountSuite.RunHttpAsync(moderation: true);
+            Console.WriteLine($"{passed} report and provider checks passed.");
+            return;
+        }
+
         if (args is ["--release08-http"])
         {
             await Release08AccountSuite.RunHttpAsync();

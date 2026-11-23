@@ -65,3 +65,57 @@ Separate lead approval is required to integrate this commit. After integration, 
 - Jeni's accepted commit `1c968e9` is in branch history. The historical 115-check runner is absent from this checkout and that commit. The previous integration handover at `2666e07` records 51 separate SQL-backed administration checks on its candidate. Neither result is a fresh SQL regression on this checkout.
 
 Before DB-writing regression, verify and approve an isolated Release 08 database. The present administration SQL runner creates a fresh catalogue with model-generated tables and asserts seven migrations and the pre-08 inventory. The JWT SQL runner also has an explicit seven-migration target. Preserve those original checkpoint assumptions and use a Release 08-compatible fixture for the new regression. Verify authenticated role denials and reads, rejection and dismissal, stale and simultaneous decisions, rollback and audit history. Once account mutations are implemented, cover protected targets, session revocation, preservation of closed restrictions and competing status changes. Obtain the original 115-check runner to reproduce that suite independently.
+
+
+## J36 - Release 08 administration verification
+
+Verified on 23 November 2026.
+
+This section supersedes earlier pending verification notes.
+
+### Completed verification
+
+- J25: 67/67 database-independent administration checks.
+- J28: Release 08 account suspension SQL integration passed.
+- J28: Transaction rollback and concurrent authentication tests passed.
+- J32C: Actual backend startup and 12 Swagger operations verified.
+- J33C: 20/20 authenticated HTTP and database checks passed.
+- J34: Account management checkpoint committed as 489c1de.
+- J35C: 50/50 report and provider checks passed.
+- J35C: Actual HTTP report resolution and dismissal passed.
+- J35C: Report origin filtering and evidence privacy passed.
+- J35C: Provider rejection and changes-requested workflows passed.
+- J35C: Repository-level audit fault rollback verification passed.
+- J35C: Backend shutdown and fixture cleanup completed.
+
+### Isolated database
+
+Database: SoloMate_J26_Administration_Release08
+
+Database GUID: F6AEC01E-12D3-470E-8D49-4D2B3D38B333
+
+All eight approved migrations verified.
+Original empty application-data baseline preserved.
+
+The test harness requires the verified current LocalDB
+server identity through SOLOMATE_ADMIN_APPROVED_SERVER.
+
+No independent migrations or schema changes were performed.
+
+### Remaining dependencies
+
+- Live report producer codes and evidence authorization.
+- Provider approval evidence and verification authority.
+- Service category management ownership and write contract.
+- Administration notification events and recipient contracts.
+- Authentication restoration provenance guarantee.
+- Final combined regression and integration review.
+
+Keep account reactivation gated.
+
+Keep unapproved provider approval unavailable.
+
+Keep live report origins unapproved until owner confirmation.
+
+Administration remains disabled by default.
+Production activation has not been performed.

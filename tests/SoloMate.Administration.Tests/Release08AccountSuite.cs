@@ -35,7 +35,7 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
         }
     }
 
-    internal static async Task RunHttpAsync()
+    internal static async Task RunHttpAsync(bool moderation = false)
     {
         var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64);
         var key = Convert.ToBase64String(bytes);
@@ -57,7 +57,7 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
 
         try
         {
-            await suite.ExerciseHttpAsync(key, serverName);
+            await suite.ExerciseHttpAsync(key, serverName, moderation);
         }
         finally
         {
@@ -68,7 +68,7 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
         }
     }
 
-    private async Task ExerciseHttpAsync(string key, string serverName)
+    private async Task ExerciseHttpAsync(string key, string serverName, bool moderation)
     {
         admin = Account("http-admin", UserRole.SystemAdministrator);
         var traveler = Account("http-traveler");
@@ -133,6 +133,17 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
         start.Environment["Administration__Enabled"] = "true";
         start.Environment["Administration__RestorationProvenanceApproved"] = "false";
 
+        if (moderation)
+        {
+            foreach (var name in start.Environment.Keys.Where(k =>
+                k.StartsWith("Administration__ApprovedReportOrigins",
+                    StringComparison.OrdinalIgnoreCase)).ToArray())
+                start.Environment.Remove(name);
+
+            start.Environment["Administration__ApprovedReportOrigins__0"] =
+                "TestApprovedOrigin";
+        }
+
         start.Environment["Administration__ApprovedDatabase__DataSource"] =
             @"(localdb)\MSSQLLocalDB";
 
@@ -189,6 +200,14 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
             }
 
             Program.Check(ready, "real Administration backend ready");
+
+            if (moderation)
+            {
+                await ExerciseModerationHttpAsync(
+                    client, traveler, provider,
+                    travelerToken, providerToken);
+                return;
+            }
 
             const string root = "/api/v1/admin";
 
@@ -325,6 +344,472 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
 
             Console.WriteLine("Controlled HTTP backend stopped.");
         }
+    }
+
+    private readonly List<Report> moderationReports = [];
+    private readonly List<ProviderProfile> moderationProviders = [];
+
+    private async Task ExerciseModerationHttpAsync(
+        HttpClient client, User traveler, User provider,
+        string travelerToken, string providerToken)
+    {
+        var secondOwner = Account("review-provider", UserRole.ServiceProvider);
+
+        Report MakeReport(string origin)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var report = new Report
+            {
+                ReporterId = traveler.UserId,
+                ReportedUserId = provider.UserId,
+                Category = "Test",
+                Origin = origin,
+                Details = Reason + " confidential evidence",
+                Status = "Open",
+                CreatedAt = now,
+                UpdatedAtUtc = now
+            };
+
+            moderationReports.Add(report);
+            return report;
+        }
+
+        ProviderProfile MakeProvider(User owner, string label)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var profile = new ProviderProfile
+            {
+                OwnerUserId = owner.UserId,
+                BusinessName = Reason + " " + label,
+                Status = "PendingReview",
+                SubmittedAt = now,
+                UpdatedAt = now
+            };
+
+            moderationProviders.Add(profile);
+            return profile;
+        }
+
+        var resolved = MakeReport("TestApprovedOrigin");
+        var dismissed = MakeReport("TestApprovedOrigin");
+        var rollback = MakeReport("TestApprovedOrigin");
+        var hidden = MakeReport("Unapproved");
+
+        var changes = MakeProvider(provider, "changes");
+        var rejected = MakeProvider(secondOwner, "rejected");
+
+        using (var seed = await fixture.OpenAsync())
+        {
+            seed.Db.Users.Add(secondOwner);
+            seed.Db.Reports.AddRange(moderationReports);
+            seed.Db.ProviderProfiles.AddRange(moderationProviders);
+            await seed.Db.SaveChangesAsync();
+        }
+
+        const string root = "/api/v1/admin";
+
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(
+            System.Text.Json.JsonSerializerDefaults.Web);
+
+        async Task<string> Send(
+            HttpMethod method, string path, int expected,
+            string name, object? body = null, string? bearer = null)
+        {
+            using var request = new HttpRequestMessage(method, path);
+
+            var token = bearer ?? adminToken;
+            if (token.Length != 0)
+                request.Headers.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue(
+                        "Bearer", token);
+
+            if (body != null)
+                request.Content =
+                    System.Net.Http.Json.JsonContent.Create(body);
+
+            using var response = await client.SendAsync(request);
+
+            Program.Check((int)response.StatusCode == expected,
+                $"{name}: expected {expected}, actual {(int)response.StatusCode}");
+
+            return await response.Content.ReadAsStringAsync();
+        }
+
+        T Parse<T>(string body) where T : class =>
+            System.Text.Json.JsonSerializer.Deserialize<T>(body, jsonOptions)
+            ?? throw new InvalidOperationException("Missing HTTP response.");
+
+        string ReportPath(Report r) => root + "/reports/" + r.ReportId;
+
+        string ProviderPath(ProviderProfile p) =>
+            root + "/provider-profiles/" + p.ProviderId;
+
+        object Review(byte[] version) => new { expectedVersion = version };
+
+        object Decision(string decision, byte[] version) =>
+            new { decision, reason = Reason, expectedVersion = version };
+
+        // Authorization
+        await Send(HttpMethod.Get, root + "/reports", 401,
+            "anonymous report access", bearer: "");
+
+        await Send(HttpMethod.Get, root + "/provider-profiles", 401,
+            "anonymous provider access", bearer: "");
+
+        foreach (var token in new[] { travelerToken, providerToken })
+        {
+            await Send(HttpMethod.Get, root + "/reports", 403,
+                "non-admin report access denied", bearer: token);
+
+            await Send(HttpMethod.Get, root + "/provider-profiles", 403,
+                "non-admin provider access denied", bearer: token);
+
+            await Send(HttpMethod.Post,
+                ReportPath(resolved) + "/start-review", 403,
+                "non-admin report mutation denied",
+                Review(resolved.RowVersion), token);
+
+            await Send(HttpMethod.Post,
+                ProviderPath(changes) + "/review", 403,
+                "non-admin provider mutation denied",
+                Decision("Rejected", changes.RowVersion), token);
+        }
+
+        // Report visibility and pagination
+        var reports = Parse<PagedResult<ReportSummary>>(await Send(
+            HttpMethod.Get, root + "/reports?category=Test&pageSize=1",
+            200, "report queue"));
+
+        Program.Check(reports.TotalCount == 3 && reports.Items.Count == 1,
+            "origin filtering occurs before pagination");
+
+        await Send(HttpMethod.Get, ReportPath(hidden), 404,
+            "unapproved report origin hidden");
+
+        await Send(HttpMethod.Post, ReportPath(hidden) + "/start-review",
+            404, "unapproved report mutation denied",
+            Review(hidden.RowVersion));
+
+        var detailJson = await Send(HttpMethod.Get, ReportPath(resolved),
+            200, "authorized report detail");
+
+        var detail = Parse<AuthorizedReportDto>(detailJson);
+
+        Program.Check(
+            detail.ReportId == resolved.ReportId &&
+            detail.Version.Length == 8 &&
+            !detailJson.Contains("confidential evidence") &&
+            !detailJson.Contains(traveler.UserId.ToString()),
+            "private report details excluded");
+
+        await Send(HttpMethod.Get,
+            root + "/reports?page=2147483647&pageSize=100",
+            400, "overflowing report pagination rejected");
+
+        await Send(HttpMethod.Post,
+            ReportPath(resolved) + "/start-review",
+            400, "short rowversion rejected",
+            new { expectedVersion = "AQ==" });
+
+        await Send(HttpMethod.Post,
+            ReportPath(resolved) + "/start-review",
+            400, "malformed Base64 rejected",
+            new { expectedVersion = "?" });
+
+        await Send(HttpMethod.Post,
+            ReportPath(resolved) + "/start-review",
+            400, "overposted administrator rejected",
+            new { expectedVersion = resolved.RowVersion,
+                administratorId = traveler.UserId });
+
+        await Send(HttpMethod.Post,
+            ReportPath(resolved) + "/decisions",
+            409, "terminal decision before review rejected",
+            Decision("Resolved", resolved.RowVersion));
+
+        // Concurrent reviewers
+        async Task<int> StartCompetingAsync()
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post, ReportPath(resolved) + "/start-review");
+
+            request.Headers.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue(
+                    "Bearer", adminToken);
+
+            request.Content = System.Net.Http.Json.JsonContent.Create(
+                Review(resolved.RowVersion));
+
+            using var response = await client.SendAsync(request);
+            return (int)response.StatusCode;
+        }
+
+        var competing = await Task.WhenAll(
+            StartCompetingAsync(), StartCompetingAsync());
+
+        Program.Check(
+            competing.Count(x => x == 200) == 1 &&
+            competing.Count(x => x == 409) == 1,
+            "concurrent start-review allows one winner");
+
+        var reviewing = Parse<AuthorizedReportDto>(await Send(
+            HttpMethod.Get, ReportPath(resolved),
+            200, "reviewed report details"));
+
+        Program.Check(
+            reviewing.CaseStatus == "Reviewing" &&
+            !reviewing.Version.SequenceEqual(resolved.RowVersion),
+            "review advances report rowversion");
+
+        await Send(HttpMethod.Post, ReportPath(resolved) + "/decisions",
+            409, "stale report decision rejected",
+            Decision("Resolved", resolved.RowVersion));
+
+        await Send(HttpMethod.Post, ReportPath(resolved) + "/decisions",
+            400, "blank decision reason rejected",
+            new { decision = "Resolved", reason = " ",
+                expectedVersion = reviewing.Version });
+
+        var terminal = Parse<DecisionDto>(await Send(
+            HttpMethod.Post, ReportPath(resolved) + "/decisions",
+            200, "resolve report",
+            Decision("Resolved", reviewing.Version)));
+
+        await Send(HttpMethod.Post, ReportPath(resolved) + "/decisions",
+            409, "duplicate terminal report decision rejected",
+            Decision("Resolved", terminal.Version));
+
+        var started = Parse<ReportStartReviewDto>(await Send(
+            HttpMethod.Post, ReportPath(dismissed) + "/start-review",
+            200, "start dismissal review",
+            Review(dismissed.RowVersion)));
+
+        await Send(HttpMethod.Post, ReportPath(dismissed) + "/decisions",
+            200, "dismiss report",
+            Decision("Dismissed", started.Version));
+
+        // Transaction rollback with a test-only interceptor
+        using (var fault = await fixture.OpenAsync())
+        {
+            fault.Probe.RejectModerationAuditFor = rollback.ReportId;
+
+            var repository = new Solo_Mate_backend.Repositories.AdminReportRepository(
+                fault.Db, new AdminReportScope(["TestApprovedOrigin"]));
+
+            try
+            {
+                await repository.StartReviewAsync(admin.UserId,
+                    rollback.ReportId,
+                    new ReportStartReviewRequest
+                    {
+                        ExpectedVersion = rollback.RowVersion
+                    });
+
+                throw new InvalidOperationException(
+                    "Expected report audit failure.");
+            }
+            catch (Release08AuditFault) { }
+        }
+
+        using (var read = await fixture.OpenAsync())
+        {
+            var stored = await read.Db.Reports.AsNoTracking()
+                .SingleAsync(r => r.ReportId == rollback.ReportId);
+
+            Program.Check(stored.Status == "Open" &&
+                stored.RowVersion.SequenceEqual(rollback.RowVersion) &&
+                !await read.Db.AdminAuditEvents.AnyAsync(
+                    e => e.TargetId == rollback.ReportId),
+                "report audit failure rolls back status and version");
+        }
+
+        var history = Parse<AdminAuditPageDto>(await Send(
+            HttpMethod.Get,
+            root + "/audit-events?targetId=" + resolved.ReportId,
+            200, "report audit history"));
+
+        Program.Check(history.TotalCount == 2 &&
+            history.Items.All(e => e.ActorUserId == admin.UserId),
+            "report history has server-attributed actor");
+
+        await Send(HttpMethod.Get, root + "/audit-events?action=unknown",
+            400, "unknown audit filter rejected");
+
+        // Provider review
+        var providers = Parse<PagedResult<AdminProviderDto>>(await Send(
+            HttpMethod.Get,
+            root + "/provider-profiles?status=PendingReview&search=" + run,
+            200, "provider review queue"));
+
+        Program.Check(providers.TotalCount == 2,
+            "eligible provider records returned");
+
+        var providerDetail = Parse<AdminProviderDto>(await Send(
+            HttpMethod.Get, ProviderPath(changes),
+            200, "provider detail"));
+
+        Program.Check(providerDetail.ProviderId == changes.ProviderId &&
+            providerDetail.Version.Length == 8,
+            "provider detail includes concurrency version");
+
+        await Send(HttpMethod.Post, ProviderPath(changes) + "/review",
+            400, "unapproved provider approval denied",
+            Decision("Approved", changes.RowVersion));
+
+        var stale = changes.RowVersion.ToArray();
+        stale[0] ^= 1;
+
+        await Send(HttpMethod.Post, ProviderPath(changes) + "/review",
+            409, "stale provider review rejected",
+            Decision("ChangesRequested", stale));
+
+        var changed = Parse<AdminProviderDto>(await Send(
+            HttpMethod.Post, ProviderPath(changes) + "/review",
+            200, "provider changes requested",
+            Decision("ChangesRequested", changes.RowVersion)));
+
+        Program.Check(changed.Status == "ChangesRequested" &&
+            !changed.Version.SequenceEqual(changes.RowVersion),
+            "provider review advances state and rowversion");
+
+        await Send(HttpMethod.Post, ProviderPath(changes) + "/review",
+            409, "duplicate provider review rejected",
+            Decision("Rejected", changed.Version));
+
+        using (var fault = await fixture.OpenAsync())
+        {
+            fault.Probe.RejectModerationAuditFor = rejected.ProviderId;
+
+            var repository =
+                new Solo_Mate_backend.Repositories.AdminProviderRepository(fault.Db);
+
+            try
+            {
+                await repository.ReviewAsync(admin.UserId,
+                    rejected.ProviderId,
+                    new AdminProviderReviewRequest
+                    {
+                        Decision = "Rejected",
+                        Reason = Reason,
+                        ExpectedVersion = rejected.RowVersion
+                    }, default);
+
+                throw new InvalidOperationException(
+                    "Expected provider audit failure.");
+            }
+            catch (Release08AuditFault) { }
+        }
+
+        using (var read = await fixture.OpenAsync())
+        {
+            var stored = await read.Db.ProviderProfiles.AsNoTracking()
+                .SingleAsync(p => p.ProviderId == rejected.ProviderId);
+
+            Program.Check(stored.Status == "PendingReview" &&
+                stored.RowVersion.SequenceEqual(rejected.RowVersion) &&
+                !await read.Db.ProviderReviewDecisions.AnyAsync(
+                    d => d.ProviderId == rejected.ProviderId) &&
+                !await read.Db.AdminAuditEvents.AnyAsync(
+                    e => e.TargetId == rejected.ProviderId),
+                "provider audit failure rolls back all writes");
+        }
+
+        await Send(HttpMethod.Post, ProviderPath(rejected) + "/review",
+            200, "provider rejection",
+            Decision("Rejected", rejected.RowVersion));
+
+        // Verify committed SQL state.
+        using (var read = await fixture.OpenAsync())
+        {
+            foreach (var item in new[]
+            {
+                (Report: resolved, Status: "Resolved"),
+                (Report: dismissed, Status: "Dismissed")
+            })
+            {
+                var stored = await read.Db.Reports.AsNoTracking()
+                    .SingleAsync(r => r.ReportId == item.Report.ReportId);
+
+                var decision = await read.Db.ReportDecisions
+                    .SingleAsync(d => d.ReportId == item.Report.ReportId);
+
+                Program.Check(stored.Status == item.Status &&
+                    decision.Decision == item.Status &&
+                    decision.AdminUserId == admin.UserId &&
+                    decision.Reason == Reason,
+                    "persisted report decision: " + item.Status);
+            }
+
+            foreach (var item in new[]
+            {
+                (Profile: changes, Status: "ChangesRequested"),
+                (Profile: rejected, Status: "Rejected")
+            })
+            {
+                var stored = await read.Db.ProviderProfiles.AsNoTracking()
+                    .SingleAsync(p => p.ProviderId == item.Profile.ProviderId);
+
+                var decision = await read.Db.ProviderReviewDecisions
+                    .SingleAsync(d => d.ProviderId == item.Profile.ProviderId);
+
+                Program.Check(stored.Status == item.Status &&
+                    decision.Decision == item.Status &&
+                    decision.AdminUserId == admin.UserId &&
+                    decision.ExpectedVersion.SequenceEqual(item.Profile.RowVersion) &&
+                    await read.Db.AdminAuditEvents.CountAsync(
+                        e => e.TargetId == item.Profile.ProviderId &&
+                             e.ActorUserId == admin.UserId &&
+                             e.Action == "Provider" + item.Status) == 1,
+                    "persisted provider decision and audit: " + item.Status);
+            }
+        }
+    }
+
+    private async Task CleanupModerationAsync(AppDbContext db)
+    {
+        var reportIds = moderationReports.Select(r => r.ReportId).ToArray();
+        var providerIds = moderationProviders.Select(p => p.ProviderId).ToArray();
+
+        if (reportIds.Length == 0 && providerIds.Length == 0)
+            return;
+
+        var reports = await db.Reports.AsNoTracking()
+            .Where(r => reportIds.Contains(r.ReportId)).ToListAsync();
+
+        var providers = await db.ProviderProfiles.AsNoTracking()
+            .Where(p => providerIds.Contains(p.ProviderId)).ToListAsync();
+
+        if (reports.Any(r => !moderationReports.Any(expected =>
+                expected.ReportId == r.ReportId &&
+                expected.ReporterId == r.ReporterId &&
+                expected.ReportedUserId == r.ReportedUserId &&
+                expected.Details == r.Details)) ||
+            providers.Any(p => !moderationProviders.Any(expected =>
+                expected.ProviderId == p.ProviderId &&
+                expected.OwnerUserId == p.OwnerUserId &&
+                expected.BusinessName == p.BusinessName)))
+            throw new InvalidOperationException(
+                "Unexpected moderation fixture ownership.");
+
+        var targets = reportIds.Concat(providerIds).ToArray();
+
+        await db.AdminAuditEvents.Where(e =>
+            e.ActorUserId == admin.UserId && e.TargetId.HasValue &&
+            targets.Contains(e.TargetId.Value)).ExecuteDeleteAsync();
+
+        await db.ReportDecisions.Where(d =>
+            reportIds.Contains(d.ReportId) &&
+            d.AdminUserId == admin.UserId).ExecuteDeleteAsync();
+
+        await db.ProviderReviewDecisions.Where(d =>
+            providerIds.Contains(d.ProviderId) &&
+            d.AdminUserId == admin.UserId).ExecuteDeleteAsync();
+
+        await db.Reports.Where(r =>
+            reportIds.Contains(r.ReportId)).ExecuteDeleteAsync();
+
+        await db.ProviderProfiles.Where(p =>
+            providerIds.Contains(p.ProviderId)).ExecuteDeleteAsync();
     }
 
     private User Account(string label, UserRole role = UserRole.Traveler, bool active = true)
@@ -517,6 +1002,7 @@ internal sealed class Release08AccountSuite(Release08Fixture fixture)
         var owned = await db.Users.Where(u => ids.Contains(u.UserId)).Select(u => new { u.UserId, u.Email }).ToListAsync();
         if (owned.Any(row => !accounts.Any(u => u.UserId == row.UserId && u.Email == row.Email)))
             throw new InvalidOperationException("Unexpected fixture ownership. Cleanup stopped.");
+        await CleanupModerationAsync(db);
         await db.AdminAuditEvents.Where(e => ids.Contains(e.ActorUserId) && e.TargetType == "User"
             && e.TargetId.HasValue && ids.Contains(e.TargetId.Value)).ExecuteDeleteAsync();
         await db.AccountRestrictions.Where(r => ids.Contains(r.UserId) && ids.Contains(r.AdminUserId)).ExecuteDeleteAsync();
