@@ -14,6 +14,7 @@ public sealed class AdminErrorAttribute : ExceptionFilterAttribute
         {
             AdminFailure.Forbidden => (403, "Access denied."),
             AdminFailure.Conflict => (409, "The resource version or state has changed."),
+            AdminFailure.Unavailable => (503, "Account status changes are unavailable."),
             _ => (400, "Invalid administration request.")
         };
         var problem = new ProblemDetails { Status = status, Title = title };

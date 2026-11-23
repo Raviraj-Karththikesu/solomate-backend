@@ -3,11 +3,21 @@ using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.Administration;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Repositories;
+using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Services.Administration;
 
 namespace Solo_Mate_backend.Repositories;
 
-public sealed class AdminAuditRepository(AppDbContext db) : IAdminAuditRepository
+public sealed class AdminAuditRepository(AppDbContext db) : IAdminAccountAuditRepository
 {
+    public void Stage(AdminAuditEvent audit) => db.AdminAuditEvents.Add(audit);
+
+    public Task<bool> HasSuspensionAsync(AccountRestriction restriction, string correlation, CancellationToken ct) =>
+        db.AdminAuditEvents.AnyAsync(e => e.Action == AccountStatusPolicy.Suspended &&
+            e.TargetType == AccountStatusPolicy.UserTarget && e.TargetId == restriction.UserId &&
+            e.ActorUserId == restriction.AdminUserId && e.CreatedAt == restriction.CreatedAt &&
+            e.CorrelationId == correlation, ct);
+
     public Task<bool> IsActiveAdministratorAsync(Guid userId, CancellationToken cancellationToken = default) =>
         db.IsEligibleAsync(userId, cancellationToken);
 

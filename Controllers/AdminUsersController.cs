@@ -3,15 +3,17 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
 using Solo_Mate_backend.DTOs.Administration;
-using Solo_Mate_backend.Enums;
+using Solo_Mate_backend.Controllers.Administration;
+using Solo_Mate_backend.Services.Authentication;
 using Solo_Mate_backend.Interfaces.Services;
 
 namespace Solo_Mate_backend.Controllers;
 
 [NonController]
 [ApiController]
+[AdminError]
 [Route("api/v1/admin/users")]
-[Authorize(Roles = "SYSTEM_ADMINISTRATOR")]
+[Authorize(Roles = AuthConstants.Roles.SystemAdministrator)]
 public sealed class AdminUsersController : ControllerBase
 {
     private readonly IAdminUserService _service;
@@ -20,6 +22,15 @@ public sealed class AdminUsersController : ControllerBase
         IAdminUserService service)
     {
         _service = service;
+    }
+
+    [HttpPatch("{userId:guid}/status")]
+    public async Task<ActionResult<ApiResponse<UserAdminDto>>> ChangeStatus(
+        Guid userId, [FromBody] UserStatusRequest request, [FromServices] IAdminAccountStatusService status,
+        CancellationToken cancellationToken)
+    {
+        var user = await status.ChangeAsync(User, userId, request, cancellationToken);
+        return Ok(ApiResponse<UserAdminDto>.Succeeded(user, "Account status updated."));
     }
 
     [HttpGet]

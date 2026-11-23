@@ -29,8 +29,36 @@ internal static class Program
         FullName = name, Role = role, Email = name + "@example.invalid", IsEmailVerified = true
     };
 
-    internal static async Task Main()
+    internal static async Task Main(string[] args)
     {
+        if (args is ["--release08-http"])
+        {
+            await Release08AccountSuite.RunHttpAsync();
+            Console.WriteLine($"{passed} authenticated HTTP and database checks passed.");
+            return;
+        }
+
+        if (args is ["--release08-check"])
+        {
+            using var fixture = new Release08Fixture();
+            using var request = await fixture.OpenAsync();
+            await Release08Target.VerifyBaselineAsync(request.Db);
+            Console.WriteLine("Release 08 target, migration history and empty baseline verified (read only).");
+            return;
+        }
+        if (args is ["--release08-sql"])
+        {
+            await Release08AccountSuite.RunAsync();
+            return;
+        }
+        if (args is ["--account-components"])
+        {
+            await AccountStatusComponents.RunAsync();
+            Console.WriteLine($"{passed} database-independent administration checks passed.");
+            return;
+        }
+        if (args.Length != 0) throw new ArgumentException("Unknown administration test selection.");
+
         var database = await IsolatedDatabase.CreateAsync();
         await using var app = await AdminTestHost.StartAsync(database);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };

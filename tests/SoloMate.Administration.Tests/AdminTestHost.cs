@@ -38,21 +38,7 @@ internal static class AdminTestHost
         builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(database));
         builder.Services.AddAdministration(new AdminReportScope(["TestApprovedOrigin"]));
 
-        var prefix = "SOLOMATE_ADMIN_TEST_" + Guid.NewGuid().ToString("N") + "_";
-        Environment.SetEnvironmentVariable(prefix + "Jwt__SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)));
-        try
-        {
-            var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Jwt:Issuer"] = "admin-test", ["Jwt:Audience"] = "admin-test-api"
-            }).AddEnvironmentVariables(prefix).Build();
-            // Run the same internal composition method as Program.cs without changing assembly visibility.
-            var registration = typeof(AuthConstants).Assembly.GetType(
-                "Solo_Mate_backend.Services.Authentication.AuthenticationServiceRegistration", throwOnError: true)!;
-            registration.GetMethod("AddJwtSecurityFoundation", BindingFlags.NonPublic | BindingFlags.Static)!
-                .Invoke(null, [builder.Services, settings]);
-        }
-        finally { Environment.SetEnvironmentVariable(prefix + "Jwt__SigningKey", null); }
+        AddTestJwt(builder.Services);
 
         var mvc = builder.Services.AddControllers().AddApplicationPart(typeof(AdminReportsController).Assembly);
         var production = new ControllerFeature();
@@ -72,5 +58,24 @@ internal static class AdminTestHost
         app.MapControllers();
         await app.StartAsync();
         return app;
+    }
+
+    internal static void AddTestJwt(IServiceCollection services, string? signingKey = null)
+    {
+        var prefix = "SOLOMATE_ADMIN_TEST_" + Guid.NewGuid().ToString("N") + "_";
+        Environment.SetEnvironmentVariable(prefix + "Jwt__SigningKey", signingKey ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)));
+        try
+        {
+            var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Issuer"] = "admin-test", ["Jwt:Audience"] = "admin-test-api"
+            }).AddEnvironmentVariables(prefix).Build();
+            // Run the same internal composition method as Program.cs without changing assembly visibility.
+            var registration = typeof(AuthConstants).Assembly.GetType(
+                "Solo_Mate_backend.Services.Authentication.AuthenticationServiceRegistration", throwOnError: true)!;
+            registration.GetMethod("AddJwtSecurityFoundation", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [services, settings]);
+        }
+        finally { Environment.SetEnvironmentVariable(prefix + "Jwt__SigningKey", null); }
     }
 }

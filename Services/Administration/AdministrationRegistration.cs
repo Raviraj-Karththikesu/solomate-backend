@@ -6,14 +6,19 @@ namespace Solo_Mate_backend.Services.Administration;
 
 public static class AdministrationRegistration
 {
-    public static IServiceCollection AddAdministration(this IServiceCollection services, AdminReportScope reportScope)
+    public static IServiceCollection AddAdministration(this IServiceCollection services, AdminReportScope reportScope,
+        AccountStatusPolicy? accountStatus = null)
     {
         services.AddSingleton(reportScope);
+        services.AddSingleton(accountStatus ?? new AccountStatusPolicy());
         services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
         services.AddScoped<IAdminDashboardService, AdminDashboardService>();
         services.AddScoped<IAdminUserRepository, AdminUserRepository>();
         services.AddScoped<IAdminUserService, AdminUserService>();
-        services.AddScoped<IAdminAuditRepository, AdminAuditRepository>();
+        services.AddScoped<IAdminAccountStatusRepository, AdminAccountStatusRepository>();
+        services.AddScoped<IAdminAccountStatusService, AdminAccountStatusService>();
+        services.AddScoped<IAdminAccountAuditRepository, AdminAuditRepository>();
+        services.AddScoped<IAdminAuditRepository>(p => p.GetRequiredService<IAdminAccountAuditRepository>());
         services.AddScoped<IAdminAuditService, AdminAuditService>();
         services.AddScoped<IAdminReportRepository, AdminReportRepository>();
         services.AddScoped<IAdminReportService, AdminReportService>();

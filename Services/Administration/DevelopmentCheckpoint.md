@@ -1,5 +1,36 @@
 # System Administration integration checkpoint
 
+## J25 account management
+
+Source baseline `d27c72a5866f48da17b659d8ca2c52936682e035` includes the approved Release 08 merge. The status endpoint is `PATCH /api/v1/admin/users/{userId}/status`. It accepts the existing UserStatusRequest and returns the updated UserAdminDto in the normal API envelope. The client supplies the version returned by user detail. The authenticated administrator and session family come from the centralized bearer principal.
+
+Only Traveler targets are eligible. The provider lifecycle currently supplies no authorization to change provider account availability safely. Self, administrator and unknown-role targets are forbidden. Suspension creates the restriction and revokes every unrevoked target session. Reactivation closes the open restriction, preserves historical rows and leaves session revocation and email verification intact. The shared Authentication unit of work owns the transaction. The status writer locks the authorizing administrator and family, and takes an update lock on the target user. Centralized login and rotation participate in optimistic concurrency on that user. The audit insert is part of the same commit as the account operation.
+
+### Approved account audit identifiers
+
+The approved actions are `UserSuspended` and `UserReactivated`, both with `TargetType=User` and the target user's ID. Reasons belong to the restriction row. The suspension CorrelationId is 66 characters. It contains the restriction GUID (32 lowercase hex digits) and the generated user and restriction rowversions (16 uppercase hex digits each), separated by colons. The reactivation event uses the 32-character restriction GUID. Both fit the existing `nvarchar(100)` column. Version values are read inside the transaction after the business writes and before commit. A missing or mismatched suspension event, actor, timestamp, version or restriction identity prevents restoration. Legacy restrictions without this proof require separate review.
+
+Suspension uses the approved audit mapping under the guarded Development runtime. Reactivation still requires Authentication to confirm that independent disablements always write the user row even when already inactive, or otherwise invalidate this proof, and that concurrent security holds cannot be lost. Release 08 provides no separate disablement-cause field. Until Authentication confirms those guarantees, keep `Administration:RestorationProvenanceApproved` false (the default). A later benign user update also invalidates the proof and requires manual review.
+
+### Isolated database approval
+
+The lead supplies four values in trusted local configuration under `Administration:ApprovedDatabase`.
+
+| Key | Approved value |
+| --- | --- |
+| DataSource | SQL client endpoint used by the existing SoloMate connection |
+| ServerName | Actual instance identity returned by SERVERPROPERTY('ServerName') |
+| DatabaseName | Exact case-preserved isolated catalogue name returned by DB_NAME() |
+| DatabaseGuid | Nonempty database_guid from sys.database_recovery_status for that catalogue, in hyphenated GUID format |
+
+With the Development, JWT and administration opt-ins, startup checks the actual EF connection before listening. It rejects attached files, failover partners, the shared default catalogue and system databases. Read-only queries verify the live identity and all eight migration IDs in dbo.__EFMigrationsHistory. A missing permission, history table, identity or inventory prevents startup. Keep the feature disabled until the isolated target has been verified and approved.
+
+The J25 Release solution build succeeded with zero warnings and zero errors. The final `--account-components` run passed all 67 database-independent checks, including audit storage compatibility, protected targets, stale versions, restoration gating, database identity and migration validation, Swagger and anonymous HTTP rejection. The success envelope used a test repository. Run this suite with `dotnet run -c Release --no-build --no-restore --project tests/SoloMate.Administration.Tests -- --account-components`.
+
+Live verification still requires an approved isolated Release 08 database for login/rotation races, stale writes, concurrent status mutations, restriction and session persistence, audit failure rollback, startup identity checks and authenticated HTTP results. The historical SQL test entry point provisions its own catalogue and expects a seven-migration inventory.
+
+## Historical pre-integration checkpoint
+
 Reviewed on 23 November 2026 against `df18d649e39ef9bd5e877eb1b878c4a450d22064` on `feat/raviraj-administration-integration`, plus the working-tree changes for Development registration and request validation.
 
 ## Development host
