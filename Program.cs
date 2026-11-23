@@ -65,7 +65,10 @@ if (administrationEnabled)
     builder.Services.AddAdministration(new AdminReportScope(origins ?? []), new AccountStatusPolicy(
         builder.Configuration.GetValue<bool>("Administration:RestorationProvenanceApproved")));
     mvc.ConfigureApplicationPartManager(parts =>
-        parts.FeatureProviders.Add(new DevelopmentAdministrationControllers()));
+        {
+            parts.FeatureProviders.Add(new DevelopmentAdministrationControllers());
+            parts.FeatureProviders.Add(new DevelopmentCategoryControllers());
+        });
 }
 
 // Swagger

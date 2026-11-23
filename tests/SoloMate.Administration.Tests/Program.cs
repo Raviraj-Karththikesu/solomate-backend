@@ -45,6 +45,18 @@ internal static class Program
             return;
         }
 
+        if (args is ["--release08-category-http"])
+        {
+            await Release08CategoryHttpSuite.RunAsync();
+            return;
+        }
+
+        if (args is ["--release08-categories"])
+        {
+            await Release08CategorySuite.RunAsync();
+            return;
+        }
+
         if (args is ["--release08-check"])
         {
             using var fixture = new Release08Fixture();

@@ -24,6 +24,13 @@ public static class AdministrationRegistration
         services.AddScoped<IAdminReportService, AdminReportService>();
         services.AddScoped<IAdminProviderRepository, AdminProviderRepository>();
         services.AddScoped<IAdminProviderService, AdminProviderService>();
+        services.AddSingleton(p =>
+            new Policies.AdminCategoryPolicy(
+                p.GetService<IConfiguration>()?
+                    .GetSection("Administration:ApprovedCategorySlugs")
+                    .Get<string[]>() ?? Array.Empty<string>()));
+        services.AddScoped<IAdminCategoryRepository, AdminCategoryRepository>();
+        services.AddScoped<IAdminCategoryService, AdminCategoryService>();
         return services;
     }
 }
