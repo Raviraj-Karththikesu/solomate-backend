@@ -1,32 +1,22 @@
-﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Solo_Mate_backend.Controllers.Administration;
 using Solo_Mate_backend.DTOs.Administration;
+using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Services.Authentication;
 
 namespace Solo_Mate_backend.Controllers;
 
-[NonController]
-[ApiController]
+[NonController, ApiController, AdminError]
 [Route("api/v1/admin/audit-events")]
-[Authorize(Roles = "SYSTEM_ADMINISTRATOR")]
-public sealed class AdminAuditController : ControllerBase
+[Authorize(Roles = AuthConstants.Roles.SystemAdministrator)]
+public sealed class AdminAuditController(IAdminAuditService service) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType(
-        typeof(AdminAuditPageDto),
-        StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
-    public ActionResult<AdminAuditPageDto> GetAuditEvents(
-        [FromQuery] AdminAuditListQuery query,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<AdminAuditPageDto>> GetAuditEvents(
+        [FromQuery] AdminAuditListQuery query, CancellationToken cancellationToken)
     {
-        // Runtime integration requires centralized
-        // schema release and project lead approval.
-
-        return StatusCode(
-            StatusCodes.Status501NotImplemented);
+        var (items, count) = await service.GetAuditEventsAsync(User, query, cancellationToken);
+        return Ok(new AdminAuditPageDto { Items = items, TotalCount = count, Page = query.Page, PageSize = query.PageSize });
     }
 }

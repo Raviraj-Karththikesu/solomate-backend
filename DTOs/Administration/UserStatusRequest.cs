@@ -1,8 +1,10 @@
 ﻿
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Solo_Mate_backend.DTOs.Administration;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class UserStatusRequest
 {
     [Required]
@@ -11,6 +13,7 @@ public sealed class UserStatusRequest
         = string.Empty;
 
     [Required]
+    [StringLength(1000)]
     public string Reason { get; init; }
         = string.Empty;
 
