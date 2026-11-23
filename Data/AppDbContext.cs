@@ -84,6 +84,8 @@ public class AppDbContext : DbContext
 
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
 
+    public DbSet<AccountRestriction> AccountRestrictions => Set<AccountRestriction>();
+
     public DbSet<ProviderProfile> ProviderProfiles => Set<ProviderProfile>();
 
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
@@ -163,6 +165,7 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ReportConfiguration());
         modelBuilder.ApplyConfiguration(new ReportDecisionConfiguration());
         modelBuilder.ApplyConfiguration(new AdminAuditEventConfiguration());
+        modelBuilder.ApplyConfiguration(new AccountRestrictionConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderProfileConfiguration());
         modelBuilder.ApplyConfiguration(new ServiceCategoryConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderListingConfiguration());
