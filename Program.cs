@@ -1,17 +1,19 @@
 
 using Solo_Mate_backend.Configurations;
+using Solo_Mate_backend.Controllers.Administration;
 using Solo_Mate_backend.Hubs;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
 using Solo_Mate_backend.Middleware;
 using Solo_Mate_backend.Repositories;
 using Solo_Mate_backend.Services;
+using Solo_Mate_backend.Services.Administration;
 using Solo_Mate_backend.Services.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers and SignalR
-builder.Services.AddControllers();
+var mvc = builder.Services.AddControllers();
 builder.Services.AddSignalR();
 
 // CORS
@@ -46,6 +48,20 @@ if (jwtEnabled)
 
     builder.Services.AddJwtSecurityFoundation(
         builder.Configuration);
+}
+
+if (builder.Configuration.GetValue<bool>("Administration:Enabled"))
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+    {
+        throw new InvalidOperationException(
+            "Administration requires Development and the centralized JWT runtime.");
+    }
+
+    var origins = builder.Configuration.GetSection("Administration:ApprovedReportOrigins").Get<string[]>();
+    builder.Services.AddAdministration(new AdminReportScope(origins ?? []));
+    mvc.ConfigureApplicationPartManager(parts =>
+        parts.FeatureProviders.Add(new DevelopmentAdministrationControllers()));
 }
 
 // Swagger
