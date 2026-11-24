@@ -45,6 +45,23 @@ internal static class ProviderMutationAccess
                 ProviderOperationError.Forbidden,
                 "An active service provider account is required.");
         }
+
+        // Check centralized restrictions inside the same
+        // Serializable transaction as the provider mutation.
+        // Open restrictions deny otherwise active accounts.
+        var restricted = await context.AccountRestrictions
+            .AsNoTracking()
+            .AnyAsync(
+                restriction =>
+                    restriction.UserId == authenticatedUserId &&
+                    restriction.EndedAt == null,
+                cancellationToken);
+        if (restricted)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Forbidden,
+                "An active account restriction prevents this operation.");
+        }
     }
     public static async Task<ProviderProfile>
         RequireOwnedProfileAsync(

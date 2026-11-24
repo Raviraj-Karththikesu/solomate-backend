@@ -79,7 +79,8 @@ public sealed class ProviderProfileRepository
             Description = result.Description,
             Status = result.Status,
             Version = Convert.ToBase64String(result.RowVersion),
-            ReviewFeedback = result.ReviewFeedback
+            ReviewFeedback = result.ReviewFeedback,
+            AllowedEditFields = Solo_Mate_backend.Services.ServiceProviders.ProviderProfileMutationPolicy.GetAllowedEditFields(result.Status)
 
             // AllowedEditFields remains empty until the
             // application service evaluates approved edit policies.

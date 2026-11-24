@@ -13,6 +13,9 @@ using Solo_Mate_backend.Services.Authentication;
 using Solo_Mate_backend.Services.ConnectMe;
 using Microsoft.OpenApi.Models;
 
+using Solo_Mate_backend.Controllers.ServiceProviders;
+using Solo_Mate_backend.Services.ServiceProviders;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Controllers and SignalR
@@ -92,6 +95,34 @@ if (administrationEnabled)
         });
 }
 
+// Explicit opt-in for isolated provider development.
+var serviceProvidersEnabled =
+    builder.Configuration.GetValue<bool>(
+        "ServiceProviders:Enabled");
+
+if (serviceProvidersEnabled)
+{
+    ProviderDatabaseGuard.RequireActivation(
+        builder.Environment.IsDevelopment(),
+        jwtEnabled);
+
+    var providerGuard = new ProviderDatabaseGuard(
+        builder.Configuration);
+
+    providerGuard.ValidateConnection(
+        builder.Configuration.GetConnectionString("SoloMate")
+            ?? string.Empty);
+
+    builder.Services.AddSingleton(providerGuard);
+    builder.Services.AddServiceProviderModule();
+
+    mvc.ConfigureApplicationPartManager(parts =>
+    {
+        parts.FeatureProviders.Add(
+            new DevelopmentProviderControllers());
+    });
+}
+
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -141,6 +172,20 @@ if (administrationEnabled)
     await using var scope = app.Services.CreateAsyncScope();
     var guard = scope.ServiceProvider.GetRequiredService<AdministrationDatabaseGuard>();
     await guard.VerifyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), app.Lifetime.ApplicationStopping);
+}
+
+if (serviceProvidersEnabled)
+{
+    await using var providerScope =
+        app.Services.CreateAsyncScope();
+
+    var guard = providerScope.ServiceProvider
+        .GetRequiredService<ProviderDatabaseGuard>();
+
+    await guard.VerifyAsync(
+        providerScope.ServiceProvider
+            .GetRequiredService<AppDbContext>(),
+        app.Lifetime.ApplicationStopping);
 }
 
 // Global exception handling

@@ -13,6 +13,11 @@ namespace Solo_Mate_backend.Interfaces.Repositories.ServiceProviders;
 /// </summary>
 public interface IProviderProfileMutationRepository
 {
+    Task<ProviderProfileDto> CreateOwnedAsync(
+        Guid authenticatedUserId,
+        CreateProviderProfileRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<ProviderProfileDto> UpdateOwnedAsync(
         Guid authenticatedUserId,
         UpdateProviderProfileRequest request,

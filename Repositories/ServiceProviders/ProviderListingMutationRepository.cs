@@ -9,7 +9,7 @@ namespace Solo_Mate_backend.Repositories.ServiceProviders;
 /// <summary>
 /// Owner-scoped listing mutation preparation using
 /// Serializable SQL Server transactions.
-/// Persistence remains blocked by unresolved policies.
+/// Approved draft mutations are supported; submission remains gated.
 /// </summary>
 public sealed class ProviderListingMutationRepository
     : IProviderListingMutationRepository
@@ -39,11 +39,13 @@ public sealed class ProviderListingMutationRepository
                     ProviderInputValidator
                         .ValidateListingCreation(request));
                 var categoryId = request.CategoryId!.Value;
+                ProviderListingMutationPolicy
+                    .RequireCreationAllowed(profile.Status);
+
+                // Validate category eligibility within the
+                // same Serializable transaction.
                 await RequireActiveCategoryAsync(
                     context, categoryId, token);
-                // Mandatory fail-closed eligibility guard.
-                ProviderListingMutationPolicy
-                    .RequireCreationAllowed();
                 var listing = new ProviderListing
                 {
                     ListingId = Guid.NewGuid(),
@@ -93,15 +95,17 @@ public sealed class ProviderListingMutationRepository
                         listing.RowVersion);
                 var patch = ProviderPatchRules.MergeListing(
                     ToEffectiveListing(listing), request);
-                if (patch.Value.CategoryId != listing.CategoryId)
-                {
-                    await RequireActiveCategoryAsync(
-                        context, patch.Value.CategoryId, token);
-                }
-                // Mandatory policy guard applies to no-ops too.
+                // Eligibility applies to changes and no-ops.
                 ProviderListingMutationPolicy
                     .RequireUpdateAllowed(
-                        listing.Status, patch.HasChanges);
+                        profile.Status,
+                        listing.Status,
+                        patch.HasChanges);
+
+                // Validate the effective category even when
+                // the request does not change CategoryId.
+                await RequireActiveCategoryAsync(
+                    context, patch.Value.CategoryId, token);
                 if (!patch.HasChanges)
                 {
                     return await ProjectAsync(
@@ -167,6 +171,10 @@ public sealed class ProviderListingMutationRepository
                 await RequireActiveCategoryAsync(
                     context, listing.CategoryId, token);
                 // Evidence and notification policies are pending.
+                // Submission also requires an approved provider.
+                // Preserve the unresolved submission policy gate below.
+                ProviderListingMutationPolicy
+                    .RequireCreationAllowed(profile.Status);
                 ProviderListingMutationPolicy
                     .RequireSubmissionAllowed(listing.Status);
                 context.Entry(listing)
