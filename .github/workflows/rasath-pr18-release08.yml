@@ -1,0 +1,106 @@
+name: Rasath PR18 Release08 Isolated Verification
+
+on:
+  push:
+    branches:
+      - verify/rasath-pr18-release08
+
+permissions:
+  contents: read
+
+jobs:
+  backend-verification:
+    name: Six regression suites and SQL integration
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout verification branch
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Prepare SQL LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $root = "$env:ProgramFiles\Microsoft SQL Server"
+
+          if (-not (Test-Path $root)) {
+            throw "SQL Server development components unavailable."
+          }
+
+          $localdb = Get-ChildItem $root -Recurse -File `
+            -Filter "SqlLocalDB.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+
+          if (-not $localdb) {
+            throw "SQL LocalDB executable unavailable."
+          }
+
+          $sqlcmd = Get-ChildItem $root -Recurse -File `
+            -Filter "sqlcmd.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+
+          if (-not $sqlcmd) {
+            throw "SQLCMD executable unavailable."
+          }
+
+          $cmdDirectory = Split-Path $sqlcmd.FullName -Parent
+
+          Add-Content -Path $env:GITHUB_PATH -Value $cmdDirectory
+
+          & $localdb.FullName info MSSQLLocalDB 2>$null
+
+          if ($LASTEXITCODE -ne 0) {
+            & $localdb.FullName create MSSQLLocalDB
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "LocalDB instance creation failed."
+            }
+          }
+
+          & $localdb.FullName start MSSQLLocalDB
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "LocalDB startup failed."
+          }
+
+          & $sqlcmd.FullName `
+            -S '(localdb)\MSSQLLocalDB' `
+            -E -b -C `
+            -Q "SELECT @@VERSION AS SQLVersion"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "LocalDB connection verification failed."
+          }
+
+      - name: Execute six isolated regression projects
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $directory = ".ci\rasath"
+
+          $runner = Join-Path $directory "Rasath_PR18_RuntimeRunner.ps1"
+
+          $package = Join-Path $directory "Rasath_PR18_TrustedVerification_20261124-172050-778.zip"
+
+          & $runner -PackageZip $package -ConfirmTrustedComputer
+
+          if (-not $?) {
+            throw "Backend runtime verification failed."
+          }
+
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasath-pr18-release08-evidence
+          path: .ci/rasath/Rasath_PR18_Execution_*/RuntimeEvidence/
+          if-no-files-found: warn
+          retention-days: 7
