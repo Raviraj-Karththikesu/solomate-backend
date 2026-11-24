@@ -5,6 +5,17 @@ namespace Solo_Mate_backend.Services.ServiceProviders;
 
 public static class ProviderInputValidator
 {
+    public static IReadOnlyList<ValidationResult>
+        ValidateProfileCreation(
+            CreateProviderProfileRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return ValidateEffectiveProfile(
+            request.BusinessName,
+            request.Description);
+    }
+
     private static List<ValidationResult> ValidateAnnotations(
         object request)
     {

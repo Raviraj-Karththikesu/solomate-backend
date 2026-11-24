@@ -50,6 +50,28 @@ public sealed class ProviderProfileService
         }
         return result;
     }
+    public async Task<ProviderProfileDto> CreateOwnProfileAsync(
+        Guid authenticatedUserId,
+        CreateProviderProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await ProviderServiceAccess.RequireActiveAsync(
+            _accountService,
+            authenticatedUserId,
+            cancellationToken);
+
+        ArgumentNullException.ThrowIfNull(request);
+
+        RequireValid(
+            ProviderInputValidator
+                .ValidateProfileCreation(request));
+
+        return await _mutationRepository.CreateOwnedAsync(
+            authenticatedUserId,
+            request,
+            cancellationToken);
+    }
+
     public async Task<ProviderProfileDto> UpdateOwnProfileAsync(
         Guid authenticatedUserId,
         UpdateProviderProfileRequest request,

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
 using Solo_Mate_backend.DTOs.ServiceProviders;
@@ -9,6 +9,7 @@ namespace Solo_Mate_backend.Controllers.ServiceProviders;
 // API discovery is disabled until shared authentication,
 // service registration and database integration are approved.
 [NonController]
+[ProviderOperationExceptionFilter]
 [ApiController]
 [Authorize(Roles = "SERVICE_PROVIDER")]
 [Route("api/v1/provider")]
@@ -106,6 +107,27 @@ public sealed class ProviderController : ControllerBase
 
         return Ok(
             ApiResponse<ProviderListingDto>.Succeeded(listing));
+    }
+
+    [HttpPost("me")]
+    public async Task<IActionResult> CreateOwnProfile(
+        [FromBody] CreateProviderProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAuthenticatedUserId(out var userId))
+            return Unauthorized();
+
+        if (await _accountService.GetOwnAccountAsync(
+            userId, cancellationToken) is null)
+            return Forbid();
+
+        var profile = await _profileService
+            .CreateOwnProfileAsync(
+                userId, request, cancellationToken);
+
+        return CreatedAtAction(
+            nameof(GetOwnProfile),
+            ApiResponse<ProviderProfileDto>.Succeeded(profile));
     }
 
     [HttpPatch("me")]

@@ -89,6 +89,44 @@ internal static class ProviderMutationTransaction
             // Never return success before commit completes.
             return result;
         }
+        catch (Microsoft.Data.SqlClient.SqlException error)
+            when (error.Number == 1205)
+        {
+            // SQL Server rolled back the deadlock victim.
+            // Never automatically replay the mutation.
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Concurrent operation conflict. Reload and retry.");
+        }
+        catch (DbUpdateException error)
+            when (error.InnerException is
+                Microsoft.Data.SqlClient.SqlException sql &&
+                sql.Number == 1205)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Concurrent operation conflict. Reload and retry.");
+        }
+        catch (InvalidOperationException error)
+            when (
+                error.InnerException is
+                    Microsoft.Data.SqlClient.SqlException
+                    { Number: 1205 } ||
+                error.InnerException is
+                    DbUpdateException
+                    {
+                        InnerException:
+                            Microsoft.Data.SqlClient.SqlException
+                            { Number: 1205 }
+                    })
+        {
+            // EF Core may wrap a confirmed SQL deadlock victim.
+            // SQL Server has rolled back the victim.
+            // Report a controlled conflict without automatic replay.
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Concurrent operation conflict. Reload and retry.");
+        }
         finally
         {
             // The context was verified to contain no tracked

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs;
 using Solo_Mate_backend.DTOs.ServiceProviders;
@@ -9,6 +9,7 @@ namespace Solo_Mate_backend.Controllers.ServiceProviders;
 // Disabled until shared category authorization,
 // authentication and database integration are approved.
 [NonController]
+[ProviderOperationExceptionFilter]
 [ApiController]
 [Authorize(Roles = "SERVICE_PROVIDER")]
 [Route("api/v1/service-categories")]

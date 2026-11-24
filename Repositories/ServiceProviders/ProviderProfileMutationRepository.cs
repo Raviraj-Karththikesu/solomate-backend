@@ -23,6 +23,86 @@ public sealed class ProviderProfileMutationRepository
         ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
+    public async Task<ProviderProfileDto> CreateOwnedAsync(
+        Guid authenticatedUserId,
+        CreateProviderProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return await ProviderMutationTransaction.ExecuteAsync(
+                _context,
+                async (context, token) =>
+                {
+                    await ProviderMutationAccess
+                        .RequireActiveProviderAsync(
+                            context,
+                            authenticatedUserId,
+                            token);
+
+                    RequireValid(
+                        ProviderInputValidator
+                            .ValidateProfileCreation(request));
+
+                    var exists = await context.ProviderProfiles
+                        .AsNoTracking()
+                        .AnyAsync(
+                            item => item.OwnerUserId ==
+                                authenticatedUserId,
+                            token);
+
+                    if (exists)
+                    {
+                        throw new ProviderOperationException(
+                            ProviderOperationError.Conflict,
+                            "A provider profile already exists.");
+                    }
+
+                    var profile = new ProviderProfile
+                    {
+                        ProviderId = Guid.NewGuid(),
+                        OwnerUserId = authenticatedUserId,
+                        BusinessName = request.BusinessName!,
+                        Description = request.Description,
+                        Status = "Draft",
+                        SubmittedAt = null,
+                        UpdatedAt = DateTimeOffset.UtcNow
+                    };
+
+                    context.ProviderProfiles.Add(profile);
+
+                    await context.SaveChangesAsync(token);
+
+                    ProviderConcurrencyRules
+                        .EncodePersistedVersion(
+                            profile.RowVersion);
+
+                    return await ProjectAsync(
+                        context, profile, token);
+                },
+                cancellationToken);
+        }
+        catch (DbUpdateException error)
+            when (error.InnerException is
+                Microsoft.Data.SqlClient.SqlException sql &&
+                sql.Number is 2601 or 2627 or 1205)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Profile creation conflicts with another operation.");
+        }
+        catch (Microsoft.Data.SqlClient.SqlException error)
+            when (error.Number == 1205)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Concurrent profile creation conflict. Reload and retry.");
+        }
+    }
+
     public async Task<ProviderProfileDto> UpdateOwnedAsync(
         Guid authenticatedUserId,
         UpdateProviderProfileRequest request,
@@ -179,7 +259,7 @@ public sealed class ProviderProfileMutationRepository
             ReviewFeedback = feedback,
             // No editable fields advertised until
             // the exact edit policy receives approval.
-            AllowedEditFields = Array.Empty<string>()
+            AllowedEditFields = ProviderProfileMutationPolicy.GetAllowedEditFields(profile.Status)
         };
     }
     private static DateTimeOffset GetMutationTimestamp(

@@ -1,47 +1,47 @@
 namespace Solo_Mate_backend.Services.ServiceProviders;
+
 /// <summary>
-/// Fail-closed listing mutation policy.
-/// Unapproved eligibility, edit, evidence and notification
-/// policies must not be bypassed.
+/// Enforces approved provider listing draft policies.
+/// Submission and publication remain fail-closed.
 /// </summary>
 internal static class ProviderListingMutationPolicy
 {
-    public static void RequireCreationAllowed()
+    private static void RequireApprovedProvider(
+        string? providerStatus)
     {
-        throw new ProviderOperationException(
-            ProviderOperationError.PolicyPending,
-            "Listing draft creation eligibility awaits approval.");
+        if (providerStatus != "Approved")
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "An approved provider profile is required.");
+        }
     }
+
+    public static void RequireCreationAllowed(
+        string? providerStatus)
+    {
+        RequireApprovedProvider(providerStatus);
+    }
+
     public static void RequireUpdateAllowed(
-        string currentStatus,
+        string? providerStatus,
+        string? currentStatus,
         bool hasChanges)
     {
-        if (currentStatus == "PendingReview")
+        RequireApprovedProvider(providerStatus);
+
+        // No-op requests must satisfy the same eligibility
+        // and lifecycle restrictions.
+        if (currentStatus != "Draft")
         {
             throw new ProviderOperationException(
                 ProviderOperationError.Conflict,
-                "A listing pending review cannot be edited.");
+                "Only owned Draft listings can be edited.");
         }
-        if (currentStatus == "Archived")
-        {
-            throw new ProviderOperationException(
-                ProviderOperationError.Conflict,
-                "An archived listing cannot be edited.");
-        }
-        if (currentStatus == "Published" && hasChanges)
-        {
-            throw new ProviderOperationException(
-                ProviderOperationError.Conflict,
-                "Published listing changes require an approved unpublication workflow.");
-        }
-        throw new ProviderOperationException(
-            ProviderOperationError.PolicyPending,
-            hasChanges
-                ? "Listing field edit permissions await approval."
-                : "Listing update eligibility awaits approval.");
     }
+
     public static void RequireSubmissionAllowed(
-        string currentStatus)
+        string? currentStatus)
     {
         if (!ProviderWorkflowRules
                 .CanSubmitListingFromStatus(currentStatus))
@@ -50,6 +50,9 @@ internal static class ProviderListingMutationPolicy
                 ProviderOperationError.Conflict,
                 "The current listing status does not allow submission.");
         }
+
+        // Complete submission and publication lifecycle,
+        // evidence and notification policies remain pending.
         throw new ProviderOperationException(
             ProviderOperationError.PolicyPending,
             "Listing submission eligibility awaits approval.");
