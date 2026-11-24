@@ -1,3 +1,4 @@
+using Solo_Mate_backend.Services.ConnectMe.Security;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Text.Json;
@@ -24,15 +25,20 @@ public sealed class ConnectMeChangeFeedRepository :
     IChangeFeedRepository
 {
     private readonly AppDbContext _db;
+    private readonly ConnectMeCursorProtector _cursorProtector;
     private readonly ConnectMeCoreRepository _core;
-    private readonly ConnectMeMessageRepository _messages;
+    private readonly ConnectMeHistoricalVisibilityRepository _historical;
 
-    public ConnectMeChangeFeedRepository(AppDbContext db)
+    public ConnectMeChangeFeedRepository(
+        AppDbContext db,
+        ConnectMeCursorProtector cursorProtector)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
+        _cursorProtector = cursorProtector ??
+            throw new ArgumentNullException(nameof(cursorProtector));
 
         _core = new ConnectMeCoreRepository(db);
-        _messages = new ConnectMeMessageRepository(db);
+        _historical = new ConnectMeHistoricalVisibilityRepository(db);
     }
 
     private sealed record FeedCursor(
@@ -41,24 +47,27 @@ public sealed class ConnectMeChangeFeedRepository :
         Guid ConnectionId,
         long Sequence);
 
-    private static string Encode(
+    private string Encode(
         Guid actorId,
         Guid connectionId,
         long sequence)
     {
-        return Convert.ToBase64String(
-            JsonSerializer.SerializeToUtf8Bytes(
+        return _cursorProtector.Protect(
+            "change-feed",
+            actorId,
+            connectionId,
+            JsonSerializer.Serialize(
                 new FeedCursor(
                     1, actorId, connectionId, sequence)));
     }
 
-    private static long Decode(
+    private long Decode(
         string value,
         Guid actorId,
         Guid connectionId)
     {
         if (string.IsNullOrWhiteSpace(value) ||
-            value.Length > 1024)
+            value.Length > 4096)
         {
             throw new ValidationException(
                 "Invalid change-feed cursor.");
@@ -68,8 +77,12 @@ public sealed class ConnectMeChangeFeedRepository :
 
         try
         {
-            cursor = JsonSerializer.Deserialize<FeedCursor>(
-                Convert.FromBase64String(value));
+            string payload = _cursorProtector.Unprotect(
+                value, "change-feed",
+                actorId, connectionId);
+
+            cursor = JsonSerializer
+                .Deserialize<FeedCursor>(payload);
         }
         catch (Exception ex)
             when (ex is FormatException or JsonException)
@@ -154,25 +167,10 @@ public sealed class ConnectMeChangeFeedRepository :
         ChangeFeedRequestDto request,
         CancellationToken cancellationToken)
     {
-        var connection = await _db.Connections
-            .AsNoTracking()
+        var connection = await _historical
+            .AuthorizedHistoricalConnections(actorId)
             .Where(connection =>
-                connection.ConnectionId == connectionId &&
-
-                (connection.UserLowId == actorId ||
-                 connection.UserHighId == actorId) &&
-
-                _db.Users.Any(user =>
-                    user.UserId == actorId &&
-                    user.IsActive &&
-                    user.Role == UserRole.Traveler) &&
-
-                !_db.Blocks.Any(block =>
-                    (block.BlockerId == connection.UserLowId &&
-                     block.BlockedId == connection.UserHighId)
-                    ||
-                    (block.BlockerId == connection.UserHighId &&
-                     block.BlockedId == connection.UserLowId)))
+                connection.ConnectionId == connectionId)
             .Select(connection => new
             {
                 connection.LastChangeSequence
@@ -267,8 +265,8 @@ public sealed class ConnectMeChangeFeedRepository :
             .Distinct()
             .ToArray();
 
-        var eligibleIds = await _messages
-            .VisibleMessages(actorId)
+        var eligibleIds = await _historical
+            .VisibleHistoricalContent(actorId)
             .Where(message =>
                 message.ConnectionId == connectionId &&
                 candidateIds.Contains(message.MessageId))

@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
@@ -52,7 +52,10 @@ public sealed class ConnectMeMutationOperationRepository :
             .AnyAsync(user =>
                 user.UserId == userId &&
                 user.IsActive &&
-                user.Role == UserRole.Traveler,
+                user.Role == UserRole.Traveler &&
+                !_db.AccountRestrictions.Any(restriction =>
+                    restriction.UserId == user.UserId &&
+                    restriction.EndedAt == null),
                 cancellationToken);
 
         if (!active)
@@ -74,7 +77,10 @@ public sealed class ConnectMeMutationOperationRepository :
                     _db.Users.Any(user =>
                         user.UserId == userId &&
                         user.IsActive &&
-                        user.Role == UserRole.Traveler)
+                        user.Role == UserRole.Traveler &&
+                        !_db.AccountRestrictions.Any(restriction =>
+                            restriction.UserId == user.UserId &&
+                            restriction.EndedAt == null))
 
                     && _db.Connections.Any(connection =>
                         connection.ConnectionId ==
@@ -83,7 +89,16 @@ public sealed class ConnectMeMutationOperationRepository :
                         (connection.UserLowId == userId ||
                          connection.UserHighId == userId) &&
 
-                        !_db.Blocks.Any(block =>
+                        (
+                            (
+                                operation.OperationType == "DeleteForMe" ||
+                                operation.OperationType == "ClearChat" ||
+                                operation.OperationType == "DeleteChat"
+                            )
+                            ||
+                            (
+                                operation.OperationType == "DeleteForEveryone" &&
+                                !_db.Blocks.Any(block =>
                             (block.BlockerId ==
                                 connection.UserLowId &&
                              block.BlockedId ==
@@ -92,7 +107,7 @@ public sealed class ConnectMeMutationOperationRepository :
                             (block.BlockerId ==
                                 connection.UserHighId &&
                              block.BlockedId ==
-                                connection.UserLowId)))
+                                connection.UserLowId)))))
 
                     && (
                         operation.OperationType ==
@@ -132,6 +147,15 @@ public sealed class ConnectMeMutationOperationRepository :
 
                                 message.ConnectionId ==
                                     operation.ConnectionId &&
+
+                                _db.Connections.Any(connection =>
+                                    connection.ConnectionId ==
+                                        message.ConnectionId &&
+
+                                    (message.SenderId ==
+                                        connection.UserLowId ||
+                                     message.SenderId ==
+                                        connection.UserHighId)) &&
 
                                 (operation.OperationType !=
                                     "DeleteForEveryone" ||

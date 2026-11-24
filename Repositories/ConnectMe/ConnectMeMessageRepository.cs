@@ -87,7 +87,10 @@ public sealed class ConnectMeMessageRepository :
                 _db.Users.Any(user =>
                     user.UserId == userId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler) &&
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)) &&
                 _db.Connections.Any(connection =>
                     connection.ConnectionId ==
                         message.ConnectionId &&
@@ -103,8 +106,8 @@ public sealed class ConnectMeMessageRepository :
     /// and messages at or below the actor's clear cutoff
     /// are excluded.
     ///
-    /// Blocked content access is conservatively denied
-    /// pending final historical access policy.
+    /// Communication-oriented content access remains denied
+    /// while either directional block exists.
     ///
     /// Disconnection alone does not erase message visibility.
     /// </summary>
@@ -121,7 +124,10 @@ public sealed class ConnectMeMessageRepository :
                 _db.Users.Any(user =>
                     user.UserId == userId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler) &&
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)) &&
 
                 _db.Connections.Any(connection =>
                     connection.ConnectionId ==
@@ -209,7 +215,10 @@ public sealed class ConnectMeMessageRepository :
                 _db.Users.Any(user =>
                     user.UserId == senderId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler),
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)),
                 cancellationToken);
     }
 

@@ -10,7 +10,7 @@ namespace Solo_Mate_backend.Interfaces.Repositories.ConnectMe;
 /// Implementation requires centralized schema approval.
 /// Actor identity must originate from authenticated server context.
 /// </summary>
-public interface IConnectMeTransactionalRepository
+public interface IConnectMeTransactionalRepository : IConnectMePersonalMutationRepository
 {
     Task<AcceptConnectionRequestResponseDto> AcceptRequestAsync(
         Guid actorId,
@@ -49,12 +49,6 @@ public interface IConnectMeTransactionalRepository
         EditMessageRequestDto request,
         CancellationToken cancellationToken = default);
 
-    Task<MutationResultDto> DeleteForMeAsync(
-        Guid actorId,
-        Guid messageId,
-        Guid operationId,
-        string requestHash,
-        CancellationToken cancellationToken = default);
 
     Task<MutationResultDto> DeleteForEveryoneAsync(
         Guid actorId,
@@ -64,25 +58,8 @@ public interface IConnectMeTransactionalRepository
         string requestHash,
         CancellationToken cancellationToken = default);
 
-    Task<MutationResultDto> ClearChatAsync(
-        Guid actorId,
-        Guid connectionId,
-        Guid operationId,
-        string requestHash,
-        CancellationToken cancellationToken = default);
 
-    Task<MutationResultDto> DeleteChatAsync(
-        Guid actorId,
-        Guid connectionId,
-        Guid operationId,
-        string requestHash,
-        CancellationToken cancellationToken = default);
 
-    Task<ChatPreferencesResponseDto> UpdatePreferencesAsync(
-        Guid actorId,
-        Guid connectionId,
-        UpdateChatPreferencesDto request,
-        CancellationToken cancellationToken = default);
 
     Task<MessageResponseDto?> GetCommittedMessageAsync(
         Guid actorId,

@@ -1,4 +1,5 @@
-﻿using Solo_Mate_backend.Data;
+using Solo_Mate_backend.Services.ConnectMe.Security;
+using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.ConnectMe;
 using Solo_Mate_backend.Interfaces.Repositories.ConnectMe;
 
@@ -20,7 +21,9 @@ public sealed class ConnectMeQueryRepository :
     private readonly ConnectMeInboxRepository
         _inbox;
 
-    public ConnectMeQueryRepository(AppDbContext db)
+    public ConnectMeQueryRepository(
+        AppDbContext db,
+        ConnectMeCursorProtector cursorProtector)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -28,9 +31,9 @@ public sealed class ConnectMeQueryRepository :
             new ConnectMeRelationshipQueryRepository(db);
 
         _history =
-            new ConnectMeMessageHistoryRepository(db);
+            new ConnectMeMessageHistoryRepository(db, cursorProtector);
 
-        _inbox = new ConnectMeInboxRepository(db);
+        _inbox = new ConnectMeInboxRepository(db, cursorProtector);
     }
 
     public Task<IReadOnlyList<ConnectionRequestResponseDto>>

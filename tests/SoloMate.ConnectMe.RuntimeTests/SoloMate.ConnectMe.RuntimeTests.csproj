@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SoloMate.Jwt.ComponentTests</AssemblyName>
+    <SoloMateBackendRoot Condition="'$(SoloMateBackendRoot)' == ''">../..</SoloMateBackendRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(SoloMateBackendRoot)/Solo_Mate-backend.csproj" />
+  </ItemGroup>
+</Project>
