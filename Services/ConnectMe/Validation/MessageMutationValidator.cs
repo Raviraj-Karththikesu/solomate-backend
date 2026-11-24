@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.ConnectMe;
 
@@ -60,21 +60,18 @@ public static class MessageMutationValidator
             request.OperationId);
     }
 
+    [Obsolete(
+        "Legacy compatibility only. Use DeleteForEveryoneRequestDto with an eight-byte ExpectedVersion.",
+        true)]
     public static void ValidateDeleteForEveryone(
         Guid currentUserId,
         Guid messageId,
         Guid senderId,
         MutationOperationRequestDto request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        ValidateDeleteForMe(
-            currentUserId,
-            messageId,
-            request);
-
-        ChatAccessValidator.ValidateMessageOwnership(
-            currentUserId, senderId);
+        throw new NotSupportedException(
+            "Legacy global deletion validation is disabled. " +
+            "An eight-byte ExpectedVersion is required.");
     }
 
     // Version-aware validation for the approved global deletion

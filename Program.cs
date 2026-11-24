@@ -10,6 +10,8 @@ using Solo_Mate_backend.Repositories;
 using Solo_Mate_backend.Services;
 using Solo_Mate_backend.Services.Administration;
 using Solo_Mate_backend.Services.Authentication;
+using Solo_Mate_backend.Services.ConnectMe;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,6 +53,25 @@ if (jwtEnabled)
         builder.Configuration);
 }
 
+// Connect Me: explicitly enabled Development integration only.
+var connectMeEnabled =
+    builder.Configuration.GetValue<bool>("ConnectMe:Enabled");
+
+if (connectMeEnabled)
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+    {
+        throw new InvalidOperationException(
+            "Connect Me requires Development and centralized JWT.");
+    }
+
+    builder.Services.AddConnectMeModule(
+        builder.Configuration,
+        builder.Environment);
+
+    mvc.AddConnectMeControllers();
+}
+
 var administrationEnabled = builder.Configuration.GetValue<bool>("Administration:Enabled");
 if (administrationEnabled)
 {
@@ -73,12 +94,47 @@ if (administrationEnabled)
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    if (connectMeEnabled)
+    {
+        options.AddSecurityDefinition(
+            "ConnectMeBearer",
+            new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description =
+                    "Existing centralized JWT access token."
+            });
+
+        options.OperationFilter<
+            ConnectMeSwaggerOperationFilter>();
+    }
+});
 
 // Authorization
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+if (connectMeEnabled)
+{
+    await using var connectMeScope =
+        app.Services.CreateAsyncScope();
+
+    await ConnectMeRuntimeDatabaseGuard.VerifyAsync(
+        connectMeScope.ServiceProvider
+            .GetRequiredService<AppDbContext>(),
+        app.Lifetime.ApplicationStopping);
+
+    _ = connectMeScope.ServiceProvider.GetRequiredService<
+        Solo_Mate_backend.Interfaces.Services.ConnectMe.IConnectMeService>();
+
+    _ = connectMeScope.ServiceProvider.GetRequiredService<
+        Solo_Mate_backend.Interfaces.Services.ConnectMe.IMessageService>();
+}
 
 if (administrationEnabled)
 {
@@ -114,6 +170,12 @@ app.UseAuthorization();
 
 // Existing endpoints
 app.MapControllers();
-app.MapHub<ChatHub>("/hubs/chat");
+if (connectMeEnabled &&
+    jwtEnabled &&
+    app.Environment.IsDevelopment() &&
+    app.Configuration.GetValue<bool>("ConnectMe:SignalR:Enabled"))
+{
+    app.MapHub<ChatHub>("/hubs/chat");
+}
 
 app.Run();

@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace Solo_Mate_backend.Services.ConnectMe.Mapping;
+﻿namespace Solo_Mate_backend.Services.ConnectMe.Mapping;
 
 /// <summary>
 /// Maps centralized DateTimeOffset persistence values

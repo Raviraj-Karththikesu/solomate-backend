@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -54,19 +54,19 @@ public interface IMessageService
     Task<ChatPreferencesResponseDto> UpdateChatPreferencesAsync(
         Guid currentUserId,
         Guid connectionId,
-        UpdateChatPreferencesDto request,
+        VersionedChatPreferencesRequestDto request,
         CancellationToken cancellationToken = default);
 
     Task<MutationResultDto> ClearChatAsync(
         Guid currentUserId,
         Guid connectionId,
-        MutationOperationRequestDto request,
+        ChatMutationRequestDto request,
         CancellationToken cancellationToken = default);
 
     Task<MutationResultDto> DeleteChatAsync(
         Guid currentUserId,
         Guid connectionId,
-        MutationOperationRequestDto request,
+        ChatMutationRequestDto request,
         CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Solo_Mate_backend.Services.ConnectMe.Security;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Text.Json;
@@ -19,11 +20,16 @@ namespace Solo_Mate_backend.Repositories.ConnectMe;
 public sealed class ConnectMeInboxRepository
 {
     private readonly AppDbContext _db;
+    private readonly ConnectMeCursorProtector _cursorProtector;
     private readonly ConnectMeCoreRepository _core;
 
-    public ConnectMeInboxRepository(AppDbContext db)
+    public ConnectMeInboxRepository(
+        AppDbContext db,
+        ConnectMeCursorProtector cursorProtector)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
+        _cursorProtector = cursorProtector ??
+            throw new ArgumentNullException(nameof(cursorProtector));
         _core = new ConnectMeCoreRepository(db);
     }
 
@@ -35,19 +41,22 @@ public sealed class ConnectMeInboxRepository
         DateTime ActivityAt,
         Guid ConnectionId);
 
-    private static string Encode(InboxCursor cursor)
+    private string Encode(InboxCursor cursor)
     {
-        return Convert.ToBase64String(
-            JsonSerializer.SerializeToUtf8Bytes(cursor));
+        return _cursorProtector.Protect(
+            "chat-inbox",
+            cursor.ActorId,
+            null,
+            JsonSerializer.Serialize(cursor));
     }
 
-    private static InboxCursor Decode(
+    private InboxCursor Decode(
         string value,
         Guid actorId,
         bool? archived)
     {
         if (string.IsNullOrWhiteSpace(value) ||
-            value.Length > 1024)
+            value.Length > 4096)
         {
             throw new ValidationException(
                 "Invalid inbox cursor.");
@@ -57,8 +66,11 @@ public sealed class ConnectMeInboxRepository
 
         try
         {
-            cursor = JsonSerializer.Deserialize<InboxCursor>(
-                Convert.FromBase64String(value));
+            string payload = _cursorProtector.Unprotect(
+                value, "chat-inbox", actorId, null);
+
+            cursor = JsonSerializer
+                .Deserialize<InboxCursor>(payload);
         }
         catch (Exception ex)
             when (ex is FormatException or JsonException)
@@ -231,31 +243,21 @@ public sealed class ConnectMeInboxRepository
 
             bool blocked = blockedIds.Contains(otherId);
 
-            long cutoff =
-                preference?.LastClearedSequence ?? 0L;
-
             string? preview = null;
             DateTimeOffset? lastMessageAt = null;
             int unreadCount = 0;
 
-            // Never retrieve message content for a
-            // blocked relationship.
-
-            if (!blocked)
+            // Historical reading remains available subject to
+            // current actor eligibility and content visibility.
+            // This does not authorize new communication.
             {
-                var visibleMessages = _db.Messages
-                    .AsNoTracking()
+                var historical =
+                    new ConnectMeHistoricalVisibilityRepository(_db);
+
+                var visibleMessages = historical
+                    .HistoricalTimeline(actorId)
                     .Where(message =>
-                        message.ConnectionId == connectionId &&
-                        message.Sequence > cutoff &&
-
-                        (message.SenderId == actorId ||
-                         message.SenderId == otherId) &&
-
-                        !_db.MessageVisibilities.Any(visibility =>
-                            visibility.MessageId ==
-                                message.MessageId &&
-                            visibility.UserId == actorId));
+                        message.ConnectionId == connectionId);
 
                 var lastMessage = await visibleMessages
                     .OrderByDescending(message =>

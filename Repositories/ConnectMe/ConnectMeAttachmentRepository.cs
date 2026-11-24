@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Models;
@@ -20,13 +20,13 @@ public sealed class ConnectMeAttachmentRepository :
     IAttachmentRepository
 {
     private readonly AppDbContext _db;
-    private readonly ConnectMeMessageRepository _messages;
+    private readonly ConnectMeHistoricalVisibilityRepository _historical;
 
     public ConnectMeAttachmentRepository(AppDbContext db)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
 
-        _messages = new ConnectMeMessageRepository(db);
+        _historical = new ConnectMeHistoricalVisibilityRepository(db);
     }
 
     private IQueryable<Attachment> Attachments(Guid attachmentId)
@@ -63,7 +63,10 @@ public sealed class ConnectMeAttachmentRepository :
                 _db.Users.Any(user =>
                     user.UserId == userId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler) &&
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)) &&
 
                 _db.Connections.Any(connection =>
                     connection.ConnectionId ==
@@ -130,20 +133,9 @@ public sealed class ConnectMeAttachmentRepository :
         ConnectMeValidator.ValidateId(
             currentUserId, nameof(currentUserId));
 
-        var visibleMessages =
-            _messages.VisibleMessages(currentUserId);
-
-        return Attachments(attachmentId)
-            .AnyAsync(attachment =>
-                attachment.Status == "Ready" &&
-                attachment.RevokedAt == null &&
-                attachment.MessageId != null &&
-
-                visibleMessages.Any(message =>
-                    message.MessageId == attachment.MessageId &&
-                    message.ConnectionId ==
-                        attachment.ConnectionId),
-
-                cancellationToken);
+        return _historical.CanReadHistoricalAttachmentAsync(
+            currentUserId,
+            attachmentId,
+            cancellationToken);
     }
 }

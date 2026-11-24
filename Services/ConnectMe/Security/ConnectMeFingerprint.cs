@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -168,6 +168,67 @@ public static class ConnectMeFingerprint
         }
 
         return Convert.FromHexString(fingerprint);
+    }
+
+    // Version-aware chat mutation contracts.
+    // Distinct canonical operation names prevent a
+    // versionless request from being treated as an
+    // equivalent version-aware mutation.
+
+    public static string ForClearChat(
+        Guid actorId,
+        Guid connectionId,
+        Guid operationId,
+        byte[]? expectedVersion)
+    {
+        return VersionedChatMutation(
+            "ClearChat.Versioned",
+            actorId,
+            connectionId,
+            operationId,
+            expectedVersion);
+    }
+
+    public static string ForDeleteChat(
+        Guid actorId,
+        Guid connectionId,
+        Guid operationId,
+        byte[]? expectedVersion)
+    {
+        return VersionedChatMutation(
+            "DeleteChat.Versioned",
+            actorId,
+            connectionId,
+            operationId,
+            expectedVersion);
+    }
+
+    private static string VersionedChatMutation(
+        string operation,
+        Guid actorId,
+        Guid connectionId,
+        Guid operationId,
+        byte[]? expectedVersion)
+    {
+        if (expectedVersion is not null &&
+            expectedVersion.Length != 8)
+        {
+            throw new ValidationException(
+                "ExpectedVersion must contain exactly eight bytes.");
+        }
+
+        var fields = Prefix(operation, actorId);
+
+        fields.Add(Id(connectionId));
+        fields.Add(Id(operationId));
+
+        fields.Add(
+            expectedVersion is null
+                ? "null"
+                : Quote(Convert.ToBase64String(
+                    expectedVersion)));
+
+        return Hash(fields);
     }
 
     private static string SimpleMutation(

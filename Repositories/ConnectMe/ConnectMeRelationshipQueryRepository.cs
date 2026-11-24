@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.DTOs.ConnectMe;
@@ -59,7 +59,10 @@ public sealed class ConnectMeRelationshipQueryRepository
                 _db.Users.Any(user =>
                     user.UserId == actorId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler))
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)))
             .OrderByDescending(request => request.CreatedAt)
             .ThenByDescending(request => request.RequestId)
             .Select(request => new
@@ -119,11 +122,21 @@ public sealed class ConnectMeRelationshipQueryRepository
                 _db.Users.Any(user =>
                     user.UserId == actorId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler))
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)))
             .Select(connection => new
             {
                 connection.ConnectionId,
-                connection.Status,
+                Status = _db.Blocks.Any(block =>
+                    (block.BlockerId == connection.UserLowId &&
+                     block.BlockedId == connection.UserHighId)
+                    ||
+                    (block.BlockerId == connection.UserHighId &&
+                     block.BlockedId == connection.UserLowId))
+                        ? "Blocked"
+                        : connection.Status,
                 connection.CreatedAt,
 
                 TravelerId =
@@ -184,7 +197,10 @@ public sealed class ConnectMeRelationshipQueryRepository
                 _db.Users.Any(user =>
                     user.UserId == actorId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler))
+                    user.Role == UserRole.Traveler &&
+                    !_db.AccountRestrictions.Any(restriction =>
+                        restriction.UserId == user.UserId &&
+                        restriction.EndedAt == null)))
             .OrderByDescending(block => block.CreatedAt)
             .ThenByDescending(block => block.BlockId)
             .Select(block => new

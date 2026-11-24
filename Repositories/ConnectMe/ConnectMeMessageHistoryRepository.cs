@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+using Solo_Mate_backend.Services.ConnectMe.Security;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -21,16 +22,21 @@ namespace Solo_Mate_backend.Repositories.ConnectMe;
 public sealed class ConnectMeMessageHistoryRepository
 {
     private readonly AppDbContext _db;
-    private readonly ConnectMeMessageRepository _messages;
+    private readonly ConnectMeCursorProtector _cursorProtector;
+    private readonly ConnectMeHistoricalVisibilityRepository _historical;
 
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
-    public ConnectMeMessageHistoryRepository(AppDbContext db)
+    public ConnectMeMessageHistoryRepository(
+        AppDbContext db,
+        ConnectMeCursorProtector cursorProtector)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
+        _cursorProtector = cursorProtector ??
+            throw new ArgumentNullException(nameof(cursorProtector));
 
-        _messages = new ConnectMeMessageRepository(db);
+        _historical = new ConnectMeHistoricalVisibilityRepository(db);
     }
 
     private sealed record HistoryCursor(
@@ -39,22 +45,26 @@ public sealed class ConnectMeMessageHistoryRepository
         Guid ConnectionId,
         long Boundary,
         long UpperBound,
-        bool Forward);
+        bool Forward,
+        string? SearchHash = null,
+        string? Kind = null);
 
-    private static string EncodeCursor(HistoryCursor cursor)
+    private string EncodeCursor(HistoryCursor cursor)
     {
-        return Convert.ToBase64String(
-            JsonSerializer.SerializeToUtf8Bytes(
-                cursor, JsonOptions));
+        return _cursorProtector.Protect(
+            "message-history",
+            cursor.ActorId,
+            cursor.ConnectionId,
+            JsonSerializer.Serialize(cursor, JsonOptions));
     }
 
-    private static HistoryCursor DecodeCursor(
+    private HistoryCursor DecodeCursor(
         string value,
         Guid actorId,
         Guid connectionId)
     {
         if (string.IsNullOrWhiteSpace(value) ||
-            value.Length > 1024)
+            value.Length > 4096)
         {
             throw new ValidationException(
                 "Invalid message history cursor.");
@@ -64,10 +74,13 @@ public sealed class ConnectMeMessageHistoryRepository
 
         try
         {
+            string payload = _cursorProtector.Unprotect(
+                value, "message-history",
+                actorId, connectionId);
+
             cursor = JsonSerializer
                 .Deserialize<HistoryCursor>(
-                    Convert.FromBase64String(value),
-                    JsonOptions);
+                    payload, JsonOptions);
         }
         catch (Exception ex)
             when (ex is FormatException or JsonException)
@@ -107,6 +120,8 @@ public sealed class ConnectMeMessageHistoryRepository
 
         ConnectMeValidator.ValidatePagination(
             request.Limit);
+
+        ValidateFilters(request);
 
         if (request.AfterSequence < 0)
         {
@@ -156,6 +171,76 @@ public sealed class ConnectMeMessageHistoryRepository
         return result;
     }
 
+    private static string? NormalizeSearch(string? value)
+    {
+        if (value is null)
+            return null;
+
+        if (value.Length > 100)
+        {
+            throw new ValidationException(
+                "Invalid message search text.");
+        }
+
+        var normalized = value.Trim();
+
+        if (normalized.Length == 0)
+            return null;
+
+        if (normalized.Contains('\0'))
+        {
+            throw new ValidationException(
+                "Invalid message search text.");
+        }
+
+        try
+        {
+            _ = new System.Text.UTF8Encoding(false, true)
+                .GetByteCount(normalized);
+        }
+        catch (System.Text.EncoderFallbackException)
+        {
+            throw new ValidationException(
+                "Invalid message search text.");
+        }
+
+        return normalized;
+    }
+
+    private static void ValidateFilters(
+        MessageHistoryRequestDto request)
+    {
+        string? normalizedSearch =
+            NormalizeSearch(request.Search);
+
+        if (request.Kind is not null &&
+            request.Kind is not
+                ("Text" or "Image" or "Pdf" or
+                 "Location" or "Contact"))
+        {
+            throw new ValidationException(
+                "Invalid message kind filter.");
+        }
+
+        if (request.AfterSequence.HasValue &&
+            (normalizedSearch is not null ||
+             request.Kind is not null))
+        {
+            throw new ValidationException(
+                "Filtered history cannot use AfterSequence.");
+        }
+    }
+
+    private static string? HashSearch(string? search)
+    {
+        if (search is null)
+            return null;
+
+        return Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(search)));
+    }
+
     private async Task<MessageHistoryPageDto>
         ReadHistoryAsync(
             Guid actorId,
@@ -163,25 +248,10 @@ public sealed class ConnectMeMessageHistoryRepository
             MessageHistoryRequestDto request,
             CancellationToken cancellationToken)
     {
-        var connection = await _db.Connections
-            .AsNoTracking()
+        var connection = await _historical
+            .AuthorizedHistoricalConnections(actorId)
             .Where(connection =>
-                connection.ConnectionId == connectionId &&
-
-                (connection.UserLowId == actorId ||
-                 connection.UserHighId == actorId) &&
-
-                _db.Users.Any(user =>
-                    user.UserId == actorId &&
-                    user.IsActive &&
-                    user.Role == UserRole.Traveler) &&
-
-                !_db.Blocks.Any(block =>
-                    (block.BlockerId == connection.UserLowId &&
-                     block.BlockedId == connection.UserHighId)
-                    ||
-                    (block.BlockerId == connection.UserHighId &&
-                     block.BlockedId == connection.UserLowId)))
+                connection.ConnectionId == connectionId)
             .SingleOrDefaultAsync(cancellationToken);
 
         if (connection is null)
@@ -195,19 +265,39 @@ public sealed class ConnectMeMessageHistoryRepository
                 ? connection.UserHighId
                 : connection.UserLowId;
 
-        long cutoff = await _db.ConversationPreferences
-            .AsNoTracking()
-            .Where(preference =>
-                preference.ConnectionId == connectionId &&
-                preference.UserId == actorId)
-            .Select(preference =>
-                (long?)preference.LastClearedSequence)
-            .SingleOrDefaultAsync(cancellationToken) ?? 0L;
+
 
         HistoryCursor? cursor = request.Cursor is null
             ? null
             : DecodeCursor(
                 request.Cursor, actorId, connectionId);
+
+        string? search = NormalizeSearch(request.Search);
+        string? searchHash = HashSearch(search);
+        string? kind = request.Kind;
+
+        if (cursor is not null &&
+            (!string.Equals(
+                cursor.SearchHash,
+                searchHash,
+                StringComparison.Ordinal) ||
+             !string.Equals(
+                cursor.Kind,
+                kind,
+                StringComparison.Ordinal)))
+        {
+            throw new ValidationException(
+                "Cursor filters do not match.");
+        }
+
+        bool filtered =
+            search is not null || kind is not null;
+
+        if (filtered && cursor?.Forward == true)
+        {
+            throw new ValidationException(
+                "Invalid filtered history cursor.");
+        }
 
         bool forward = cursor?.Forward ??
             request.AfterSequence.HasValue;
@@ -224,22 +314,61 @@ public sealed class ConnectMeMessageHistoryRepository
         long boundary = cursor?.Boundary ??
             request.AfterSequence ?? 0L;
 
-        var query = _db.Messages
-            .AsNoTracking()
+        var query = _historical
+            .HistoricalTimeline(actorId)
             .Where(message =>
                 message.ConnectionId == connectionId &&
-                message.Sequence > cutoff &&
-                message.Sequence <= upperBound &&
+                message.Sequence <= upperBound);
 
-                (message.SenderId == actorId ||
-                 message.SenderId == otherUserId) &&
+        // Preserve normal history tombstones.
+        // Filtered results contain visible content only.
+        if (filtered)
+        {
+            query = query.Where(message =>
+                message.DeletedForEveryoneAt == null);
+        }
 
-                !_db.MessageVisibilities.Any(visibility =>
-                    visibility.MessageId == message.MessageId &&
-                    visibility.UserId == actorId));
+        if (search is not null)
+        {
+            string escaped = search
+                .Replace("~", "~~")
+                .Replace("%", "~%")
+                .Replace("_", "~_")
+                .Replace("[", "~[");
 
-        // Do not exclude global tombstones here.
-        // They are redacted during DTO projection.
+            string pattern = "%" + escaped + "%";
+
+            query = query.Where(message =>
+                message.Text != null &&
+                EF.Functions.Like(
+                    EF.Functions.Collate(
+                        message.Text,
+                        "Latin1_General_100_CI_AS_SC"),
+                    pattern,
+                    "~"));
+        }
+
+        if (kind is not null)
+        {
+            query = query.Where(message =>
+                message.Kind == kind);
+        }
+
+        if (filtered)
+        {
+            var eligibleAttachments =
+                _historical.VisibleHistoricalAttachments(
+                    actorId);
+
+            query = query.Where(message =>
+                (message.Kind != "Image" &&
+                 message.Kind != "Pdf") ||
+                eligibleAttachments.Any(attachment =>
+                    attachment.ConnectionId ==
+                        message.ConnectionId &&
+                    attachment.MessageId ==
+                        message.MessageId));
+        }
 
         if (forward)
         {
@@ -281,15 +410,13 @@ public sealed class ConnectMeMessageHistoryRepository
             .Select(message => message.MessageId)
             .ToArray();
 
-        var attachments = await _db.Attachments
-            .AsNoTracking()
+        var attachments = await _historical
+            .VisibleHistoricalAttachments(actorId)
             .Where(attachment =>
                 attachment.ConnectionId == connectionId &&
                 attachment.MessageId.HasValue &&
                 liveMessageIds.Contains(
-                    attachment.MessageId.Value) &&
-                attachment.Status == "Ready" &&
-                attachment.RevokedAt == null)
+                    attachment.MessageId.Value))
             .OrderBy(attachment => attachment.CreatedAt)
             .ThenBy(attachment => attachment.AttachmentId)
             .Select(attachment => new
@@ -334,8 +461,8 @@ public sealed class ConnectMeMessageHistoryRepository
             .Distinct()
             .ToArray();
 
-        var visibleReplyIds = await _messages
-            .VisibleMessages(actorId)
+        var visibleReplyIds = await _historical
+            .VisibleHistoricalContent(actorId)
             .Where(message =>
                 message.ConnectionId == connectionId &&
                 replyIds.Contains(message.MessageId))
@@ -425,7 +552,9 @@ public sealed class ConnectMeMessageHistoryRepository
                 connectionId,
                 rows[^1].Sequence,
                 upperBound,
-                forward))
+                forward,
+                searchHash,
+                kind))
             : null;
 
         return new MessageHistoryPageDto

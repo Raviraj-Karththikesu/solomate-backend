@@ -1,0 +1,131 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Solo_Mate_backend.DTOs.ConnectMe;
+using Solo_Mate_backend.Interfaces.Services.ConnectMe;
+using Solo_Mate_backend.Services.Authentication;
+using Solo_Mate_backend.Services.ConnectMe;
+
+namespace Solo_Mate_backend.Controllers.ConnectMe;
+
+[NonController]
+[ApiController]
+[ConnectMeApi]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[Authorize(Roles = AuthConstants.Roles.Traveler)]
+[Route("api/v1/connect-me")]
+public sealed class ConnectMeController(
+    IConnectMeService service,
+    ConnectMeSignalRPublisher publisher) : ControllerBase
+{
+    private Guid Actor =>
+        ConnectMeApiAttribute.GetActor(User);
+
+    [HttpGet("travelers")]
+    public Task<TravelerDiscoveryPageDto> Discover(
+        [FromQuery] TravelerSearchRequestDto request,
+        CancellationToken ct) =>
+        service.DiscoverTravelersAsync(Actor, request, ct);
+
+    [HttpGet("travelers/{travelerId:guid}")]
+    public async Task<ActionResult<TravelerProfileDto>> Profile(
+        Guid travelerId, CancellationToken ct)
+    {
+        var result = await service.GetTravelerAsync(
+            Actor, travelerId, ct);
+
+        if (result is null)
+            return NotFound();
+
+        return Ok(result);
+    }
+
+    [HttpPost("requests")]
+    public Task<ConnectionRequestResponseDto> SendRequest(
+        [FromBody] CreateConnectionRequestDto request,
+        CancellationToken ct) =>
+        service.SendRequestAsync(Actor, request, ct);
+
+    [HttpGet("requests")]
+    public Task<IReadOnlyList<ConnectionRequestResponseDto>>
+        Requests(CancellationToken ct) =>
+        service.GetRequestsAsync(Actor, ct);
+
+    [HttpPost("requests/{requestId:guid}/accept")]
+    public Task<AcceptConnectionRequestResponseDto> Accept(
+        Guid requestId,
+        [FromBody] RequestActionDto request,
+        CancellationToken ct) =>
+        service.AcceptRequestAsync(
+            Actor, requestId, request, ct);
+
+    [HttpPost("requests/{requestId:guid}/decline")]
+    public Task<ConnectionRequestResponseDto> Decline(
+        Guid requestId,
+        [FromBody] RequestActionDto request,
+        CancellationToken ct) =>
+        service.DeclineRequestAsync(
+            Actor, requestId, request, ct);
+
+    [HttpPost("requests/{requestId:guid}/cancel")]
+    public Task<ConnectionRequestResponseDto> Cancel(
+        Guid requestId,
+        [FromBody] RequestActionDto request,
+        CancellationToken ct) =>
+        service.CancelRequestAsync(
+            Actor, requestId, request, ct);
+
+    [HttpGet("connections")]
+    public Task<IReadOnlyList<ConnectionResponseDto>>
+        Connections(CancellationToken ct) =>
+        service.GetConnectionsAsync(Actor, ct);
+
+    [HttpPost("connections/{connectionId:guid}/disconnect")]
+    public async Task<IActionResult> Disconnect(
+        Guid connectionId, CancellationToken ct)
+    {
+        await service.DisconnectAsync(
+            Actor, connectionId, ct);
+
+        await publisher.RevokeConversationAsync(
+            connectionId);
+
+        return NoContent();
+    }
+
+    [HttpPost("blocks")]
+    public async Task<IActionResult> Block(
+        [FromBody] BlockTravelerRequestDto request,
+        CancellationToken ct)
+    {
+        var actor = Actor;
+
+        await service.BlockTravelerAsync(
+            actor, request, ct);
+
+        await publisher.RevokePairAsync(
+            actor, request.TravelerId!.Value);
+
+        return NoContent();
+    }
+
+    [HttpDelete("blocks/{travelerId:guid}")]
+    public async Task<IActionResult> Unblock(
+        Guid travelerId, CancellationToken ct)
+    {
+        await service.UnblockTravelerAsync(
+            Actor, travelerId, ct);
+
+        return NoContent();
+    }
+
+    [HttpGet("blocks")]
+    public Task<IReadOnlyList<BlockedTravelerDto>>
+        Blocks(CancellationToken ct) =>
+        service.GetBlockedTravelersAsync(Actor, ct);
+
+    [HttpPost("reports")]
+    public Task<ReportTravelerResponseDto> Report(
+        [FromBody] ReportTravelerRequestDto request,
+        CancellationToken ct) =>
+        service.ReportTravelerAsync(Actor, request, ct);
+}

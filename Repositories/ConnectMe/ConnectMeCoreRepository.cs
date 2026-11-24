@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Models;
@@ -33,7 +33,11 @@ public sealed class ConnectMeCoreRepository :
         return _db.Users.AsNoTracking()
             .Where(user =>
                 user.IsActive &&
-                user.Role == UserRole.Traveler);
+                user.Role == UserRole.Traveler &&
+
+                !_db.AccountRestrictions.Any(restriction =>
+                    restriction.UserId == user.UserId &&
+                    restriction.EndedAt == null));
     }
 
     public Task<bool> IsActiveTravelerAsync(
