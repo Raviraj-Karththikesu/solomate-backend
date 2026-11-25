@@ -148,6 +148,50 @@ builder.Services.AddSwaggerGen(options =>
 // Authorization
 builder.Services.AddAuthorization();
 
+// Isolated Home, Profile & Settings demonstration.
+// Explicit opt-in; production activation is prohibited.
+var profileDemoEnabled = builder.Configuration
+    .GetValue<bool>("HomeProfileSettingsDemo:Enabled");
+
+if (profileDemoEnabled)
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+        throw new InvalidOperationException(
+            "Profile demo requires Development and centralized JWT.");
+
+    var demoConnection =
+        new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(
+            builder.Configuration.GetConnectionString("SoloMate")
+            ?? throw new InvalidOperationException(
+                "Demo database connection is missing."));
+
+    if (!string.Equals(
+            demoConnection.DataSource,
+            @"(localdb)\MSSQLLocalDB",
+            StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(
+            demoConnection.InitialCatalog,
+            "SoloMateDb_ProfileIntegration_e31526b_Recovery",
+            StringComparison.OrdinalIgnoreCase) ||
+        !demoConnection.IntegratedSecurity ||
+        !string.IsNullOrEmpty(demoConnection.AttachDBFilename))
+    {
+        throw new InvalidOperationException(
+            "Profile demo requires the approved isolated database.");
+    }
+
+    Solo_Mate_backend.Controllers
+        .HomeProfileSettingsDemoFeatureProvider
+        .EnsureNoRegistrationConflicts(builder.Services);
+
+    builder.Services.AddHomeProfileSettings();
+
+    mvc.ConfigureApplicationPartManager(manager =>
+        manager.FeatureProviders.Add(
+            new Solo_Mate_backend.Controllers
+                .HomeProfileSettingsDemoFeatureProvider()));
+}
+
 var app = builder.Build();
 
 if (connectMeEnabled)
