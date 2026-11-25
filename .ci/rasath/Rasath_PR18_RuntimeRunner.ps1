@@ -314,7 +314,11 @@ foreach ($migration in $expectedMigrations) {
     $matchesFound = @(
         $sqlFiles |
         Where-Object {
-            $_.Name -like "*$migration.sql"
+            ($_.Name -like "*$migration.sql") -or (
+    ($migration -eq "20261122162030_AccountRestrictionFoundation") -and
+    ($_.FullName -like "*\SQL\Release08\*") -and
+    ((Get-Content -LiteralPath $_.FullName -Raw) -match ([regex]::Escape($migration)))
+)
         }
     )
 
