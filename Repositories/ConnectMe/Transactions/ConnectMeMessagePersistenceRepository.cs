@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.ConnectMe;
 using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Repositories.Notifications;
 using Solo_Mate_backend.Services.ConnectMe.Policies;
 using Solo_Mate_backend.Services.ConnectMe.Security;
 using Solo_Mate_backend.Services.ConnectMe.Validation;
@@ -25,6 +26,7 @@ namespace Solo_Mate_backend.Repositories.ConnectMe.Transactions;
 public sealed class ConnectMeMessagePersistenceRepository
 {
     private readonly AppDbContext _db;
+    private readonly bool _notificationProducerEnabled;
     private readonly ConnectMeTransactionExecutor _transaction;
     private readonly ConnectMeCoreRepository _authorization;
     private readonly MessageAccessPolicy _accessPolicy;
@@ -33,11 +35,13 @@ public sealed class ConnectMeMessagePersistenceRepository
         new(JsonSerializerDefaults.Web);
 
     public ConnectMeMessagePersistenceRepository(
-        AppDbContext db)
+        AppDbContext db,
+        bool notificationProducerEnabled = false)
     {
         _db = db ??
             throw new ArgumentNullException(nameof(db));
 
+        _notificationProducerEnabled = notificationProducerEnabled;
         _transaction =
             new ConnectMeTransactionExecutor(db);
 
@@ -734,6 +738,10 @@ public sealed class ConnectMeMessagePersistenceRepository
             };
 
             _db.Messages.Add(forwarded);
+            if (_notificationProducerEnabled)
+            {
+                ConnectMeNotificationProducer.StageMessage(_db, target, forwarded);
+            }
 
             await RestoreRecipientInboxAsync(
                 actorId,
@@ -1299,6 +1307,10 @@ public sealed class ConnectMeMessagePersistenceRepository
                 changeSequence;
 
             _db.Messages.Add(message);
+            if (_notificationProducerEnabled)
+            {
+                ConnectMeNotificationProducer.StageMessage(_db, connection, message);
+            }
 
             foreach (var attachment in attachments)
             {
@@ -1312,8 +1324,8 @@ public sealed class ConnectMeMessagePersistenceRepository
                 ct);
 
             // Internal metadata-only refresh marker.
-            // No notification outbox or external
-            // SignalR event is published by this operation.
+            // Notification staging is conditional on explicit producer activation.
+            // No external SignalR or push delivery occurs here.
             _db.ChangeFeeds.Add(new ChangeFeed
             {
                 ConnectionId = connection.ConnectionId,
