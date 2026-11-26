@@ -1,3 +1,4 @@
+using Solo_Mate_backend.Data;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -69,8 +70,14 @@ public static class ConnectMeServiceRegistration
         services.TryAddScoped<
             ConnectMeDiscoveryResponseService>();
 
-        services.TryAddScoped<
-            ConnectMeConnectionLifecycleRepository>();
+        var notificationProducerEnabled =
+            configuration.GetValue<bool>("Notifications:Enabled") &&
+            configuration.GetValue<bool>("Notifications:ConnectMeProducerEnabled");
+
+        services.TryAddScoped<ConnectMeConnectionLifecycleRepository>(
+            sp => new ConnectMeConnectionLifecycleRepository(
+                sp.GetRequiredService<AppDbContext>(),
+                notificationProducerEnabled));
 
         services.TryAddScoped<
             ConnectMeBlockLifecycleRepository>();
@@ -96,8 +103,10 @@ public static class ConnectMeServiceRegistration
             IConnectMeQueryRepository,
             ConnectMeQueryRepository>();
 
-        services.TryAddScoped<
-            ConnectMeMessagePersistenceRepository>();
+        services.TryAddScoped<ConnectMeMessagePersistenceRepository>(
+            sp => new ConnectMeMessagePersistenceRepository(
+                sp.GetRequiredService<AppDbContext>(),
+                notificationProducerEnabled));
 
         services.TryAddScoped<
             ConnectMeMessageReceiptRepository>();

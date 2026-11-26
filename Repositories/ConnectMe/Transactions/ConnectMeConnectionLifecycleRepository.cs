@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.ConnectMe;
 using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Repositories.Notifications;
 using Solo_Mate_backend.Services.ConnectMe.Policies;
 using Solo_Mate_backend.Services.ConnectMe.Validation;
 
@@ -19,17 +20,20 @@ namespace Solo_Mate_backend.Repositories.ConnectMe.Transactions;
 public sealed class ConnectMeConnectionLifecycleRepository
 {
     private readonly AppDbContext _db;
+    private readonly bool _notificationProducerEnabled;
     private readonly ConnectMeTransactionExecutor _transaction;
     private readonly ConnectMeCoreRepository _authorization;
     private readonly ConnectionRequestPolicy _requestPolicy;
     private readonly ConnectMeBlockLifecycleRepository _pairLock;
 
     public ConnectMeConnectionLifecycleRepository(
-        AppDbContext db)
+        AppDbContext db,
+        bool notificationProducerEnabled = false)
     {
         _db = db ??
             throw new ArgumentNullException(nameof(db));
 
+        _notificationProducerEnabled = notificationProducerEnabled;
         _transaction = new ConnectMeTransactionExecutor(db);
         _authorization = new ConnectMeCoreRepository(db);
         _pairLock = new ConnectMeBlockLifecycleRepository(db);
@@ -168,6 +172,10 @@ public sealed class ConnectMeConnectionLifecycleRepository
             };
 
             _db.ConnectionRequests.Add(request);
+            if (_notificationProducerEnabled)
+            {
+                ConnectMeNotificationProducer.StageRequested(_db, request);
+            }
 
             // Flush inside the owned transaction to retrieve
             // the real SQL-generated rowversion.
@@ -402,6 +410,10 @@ public sealed class ConnectMeConnectionLifecycleRepository
             };
 
             _db.Connections.Add(connection);
+            if (_notificationProducerEnabled)
+            {
+                ConnectMeNotificationProducer.StageAccepted(_db, request, connection);
+            }
 
             // Request transition and connection insertion
             // share one serializable transaction.
