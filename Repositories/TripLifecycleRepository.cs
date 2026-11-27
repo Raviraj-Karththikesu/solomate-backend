@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Linq;
@@ -76,7 +76,8 @@ public sealed class TripLifecycleRepository
 
         try
         {
-            // Confirm that the traveler is still active.
+            // Confirm that the traveler is still active
+            // and has no active account restriction.
 
             bool validTraveler =
                 await _context.Users
@@ -84,7 +85,11 @@ public sealed class TripLifecycleRepository
                     .AnyAsync(user =>
                         user.UserId == userId &&
                         user.IsActive &&
-                        user.Role == UserRole.Traveler,
+                        user.Role == UserRole.Traveler &&
+                        !_context.Set<AccountRestriction>()
+                            .Any(restriction =>
+                                restriction.UserId == user.UserId &&
+                                restriction.EndedAt == null),
                         cancellationToken);
 
             if (!validTraveler)
@@ -127,6 +132,15 @@ public sealed class TripLifecycleRepository
                     TripWriteOutcome.InvalidState);
             }
 
+            // Dependency contracts remain unresolved.
+            // Reject cancellation and deletion until verified
+            // dependency validation is actually implemented.
+            if (operation is TripLifecycleOperation.Cancel
+                or TripLifecycleOperation.Delete)
+            {
+                return new TripWriteResult(
+                    TripWriteOutcome.InvalidState);
+            }
             // Starting requires an active itinerary
             // containing at least one attraction.
 

@@ -116,13 +116,13 @@ public static class ItineraryScheduler
 
                 double? departure = arrival.HasValue
                     ? arrival.Value +
-                      visitSeconds +
-                      scheduledBreak
+                      visitSeconds
                     : null;
 
                 double requiredEnd =
                     departure.HasValue
                         ? departure.Value +
+                          scheduledBreak +
                           (isLastStop
                               ? finalTravelSeconds.Value
                               : 0)
@@ -160,7 +160,9 @@ public static class ItineraryScheduler
 
                     warnings.AddRange(stopWarnings);
 
-                    cursor = departure.Value;
+                    // The break is scheduled after leaving the attraction;
+                    // it must not inflate the visit's departure timestamp.
+                    cursor = departure.Value + scheduledBreak;
 
                     activitySeconds = applyBreak
                         ? 0

@@ -17,4 +17,10 @@ public interface ITripRepository
         Guid tripId,
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    // Review-only proposal: preserve all existing members.
+    Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
+        Guid userId,
+        DateOnly sriLankaToday,
+        CancellationToken cancellationToken = default);
 }

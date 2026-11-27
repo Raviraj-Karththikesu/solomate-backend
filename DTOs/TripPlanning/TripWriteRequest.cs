@@ -25,7 +25,7 @@ public abstract class TripWriteRequest : IValidatableObject
 
     [Required]
     [StringLength(20)]
-    public string? TravelMode { get; init; }
+    public string? TravelMode { get; init; } = "DRIVE";
 
     [Required]
     [MinLength(1)]
@@ -50,6 +50,13 @@ public abstract class TripWriteRequest : IValidatableObject
                 new[] { nameof(DistrictId) });
         }
 
+        if (!string.Equals(TravelMode?.Trim(), "DRIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return new ValidationResult(
+                "Only DRIVE travel mode is enabled.",
+                new[] { nameof(TravelMode) });
+        }
+
         int? totalDays = null;
 
         if (StartDate.HasValue && EndDate.HasValue)
@@ -65,6 +72,13 @@ public abstract class TripWriteRequest : IValidatableObject
                 totalDays =
                     EndDate.Value.DayNumber -
                     StartDate.Value.DayNumber + 1;
+
+                if (totalDays.Value > 7)
+                {
+                    yield return new ValidationResult(
+                        "A trip cannot exceed seven calendar days.",
+                        new[] { nameof(EndDate) });
+                }
             }
         }
 
