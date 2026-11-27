@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Linq;
@@ -132,27 +132,15 @@ public sealed class TripLifecycleRepository
                     TripWriteOutcome.InvalidState);
             }
 
-            // The released schema contains only the following known direct
-            // Trip relationships. An added cross-module relationship needs
-            // an approved dependency policy before cancellation/deletion.
-            // This is a schema guard, not a substitute for checks on indirect
-            // or external dependencies when those contracts become available.
-            if (operation is TripLifecycleOperation.Cancel or TripLifecycleOperation.Delete)
+            // Dependency contracts remain unresolved.
+            // Reject cancellation and deletion until verified
+            // dependency validation is actually implemented.
+            if (operation is TripLifecycleOperation.Cancel
+                or TripLifecycleOperation.Delete)
             {
-                bool hasUnreviewedDependency = _context.Model.GetEntityTypes()
-                    .SelectMany(entity => entity.GetForeignKeys())
-                    .Any(foreignKey =>
-                        foreignKey.PrincipalEntityType.ClrType == typeof(Trip) &&
-                        foreignKey.DeclaringEntityType.ClrType != typeof(ItineraryDay) &&
-                        foreignKey.DeclaringEntityType.ClrType != typeof(TripStop) &&
-                        foreignKey.DeclaringEntityType.ClrType != typeof(ActivitySelection));
-
-                if (hasUnreviewedDependency)
-                {
-                    return new TripWriteResult(TripWriteOutcome.InvalidState);
-                }
+                return new TripWriteResult(
+                    TripWriteOutcome.InvalidState);
             }
-
             // Starting requires an active itinerary
             // containing at least one attraction.
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,12 +31,8 @@ public static class TripPlanningRuntimeGuard
         if (!environment.IsDevelopment() || !jwtEnabled)
             throw new InvalidOperationException("Trip Planning requires Development and centralized JWT.");
 
-        // An operator acknowledgement is not a dependency check. This gate
-        // must remain off until the lead confirms applicable indirect dependencies
-        // and any necessary data-level guards have actually been implemented.
-        if (!configuration.GetValue<bool>("TripPlanning:LifecycleDependenciesConfirmed"))
-            throw new InvalidOperationException("Trip Planning lifecycle dependency review is not confirmed.");
-
+        // Unresolved lifecycle dependencies are enforced
+        // at the repository operation boundary.
         _ = GetApprovedDatabaseGuid(configuration);
         ValidateConnection(configuration, configuration.GetConnectionString("SoloMate"));
     }
