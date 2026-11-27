@@ -10,8 +10,10 @@ using Solo_Mate_backend.Repositories;
 using Solo_Mate_backend.Services;
 using Solo_Mate_backend.Services.Administration;
 using Solo_Mate_backend.Services.Authentication;
+using Solo_Mate_backend.Services.TripPlanning;
 using Solo_Mate_backend.Services.ConnectMe;
 using Microsoft.OpenApi.Models;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Solo_Mate_backend.Controllers.ServiceProviders;
 using Solo_Mate_backend.Services.ServiceProviders;
@@ -20,6 +22,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Controllers and SignalR
 var mvc = builder.Services.AddControllers();
+var tripPlanningEnabled = builder.Configuration.GetValue<bool>("TripPlanning:Enabled");
+
+mvc.ConfigureApplicationPartManager(manager =>
+    manager.FeatureProviders.Add(
+        new TripPlanningControllerFeatureProvider(tripPlanningEnabled)));
 builder.Services.AddSignalR();
 
 // CORS
@@ -54,6 +61,18 @@ if (jwtEnabled)
 
     builder.Services.AddJwtSecurityFoundation(
         builder.Configuration);
+}
+
+// Trip Planning stays dormant unless explicitly enabled for an approved local test.
+if (tripPlanningEnabled)
+{
+    TripPlanningRuntimeGuard.ValidateConfiguration(
+        builder.Environment, builder.Configuration, jwtEnabled);
+
+    builder.Services.AddTripPlanningModule(
+        TripPlanningApprovedPolicies.CreateWritePolicy(),
+        TripPlanningApprovedPolicies.CreateLifecyclePolicy(),
+        TripPlanningApprovedPolicies.CreateSchedulingOptions());
 }
 
 // Connect Me: explicitly enabled Development integration only.
@@ -186,6 +205,17 @@ if (profileDemoEnabled)
 
     builder.Services.AddHomeProfileSettings();
 
+    // Use the Trip Planning-backed Home source only when both
+    // isolated modules are explicitly enabled. Otherwise preserve
+    // UnavailableHomeUpcomingTripsSource as the default fallback.
+    if (tripPlanningEnabled)
+    {
+        builder.Services.Replace(
+            ServiceDescriptor.Scoped<
+                IHomeUpcomingTripsSource,
+                HomeUpcomingTripsSourceAdapter>());
+    }
+
     mvc.ConfigureApplicationPartManager(manager =>
         manager.FeatureProviders.Add(
             new Solo_Mate_backend.Controllers
@@ -193,6 +223,12 @@ if (profileDemoEnabled)
 }
 
 var app = builder.Build();
+
+// Verify the database before opening the HTTP listener. Never apply migrations here.
+if (tripPlanningEnabled)
+{
+    await TripPlanningRuntimeGuard.VerifyDatabaseAsync(app.Services, app.Configuration);
+}
 
 if (connectMeEnabled)
 {

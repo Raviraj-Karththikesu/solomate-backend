@@ -29,4 +29,9 @@ public interface ITripService
         Guid tripId,
         UpdateTripRequest request,
         CancellationToken cancellationToken = default);
+
+    // Review-only proposal: Home contract approval is still pending.
+    Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

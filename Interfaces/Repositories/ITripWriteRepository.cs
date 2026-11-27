@@ -17,13 +17,16 @@ public enum TripWriteOutcome
 public sealed record TripWriteResult(
     TripWriteOutcome Outcome,
     Guid? TripId = null,
-    byte[]? RowVersion = null);
+    byte[]? RowVersion = null)
+{
+    public IReadOnlyList<string> Warnings { get; init; }
+        = Array.Empty<string>();
+}
 
 public interface ITripWriteRepository
 {
     // Create a complete trip atomically.
     // Owner and schedule must be resolved by the server.
-
     Task<TripWriteResult> CreateAsync(
         Guid travelerUserId,
         TripWritePlan plan,
@@ -32,7 +35,6 @@ public interface ITripWriteRepository
 
     // Update an existing owned trip atomically.
     // Validate ExpectedVersion before any changes.
-
     Task<TripWriteResult> UpdateAsync(
         Guid travelerUserId,
         Guid tripId,

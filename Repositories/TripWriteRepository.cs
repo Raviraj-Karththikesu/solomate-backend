@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Repositories;
@@ -119,6 +120,9 @@ public sealed class TripWriteRepository
 
         try
         {
+            // Acquire one transaction-scoped write lock per traveler before any SQL reads.
+            await AcquireTravelerWriteLockAsync(travelerUserId, cancellationToken);
+
             // Recheck the authenticated account.
 
             bool validTraveler =
@@ -127,7 +131,11 @@ public sealed class TripWriteRepository
                     .AnyAsync(user =>
                         user.UserId == travelerUserId &&
                         user.IsActive &&
-                        user.Role == UserRole.Traveler,
+                        user.Role == UserRole.Traveler &&
+                        !_context.Set<AccountRestriction>()
+                            .Any(restriction =>
+                                restriction.UserId == user.UserId &&
+                                restriction.EndedAt == null),
                         cancellationToken);
 
             if (!validTraveler)
@@ -184,6 +192,19 @@ public sealed class TripWriteRepository
                 {
                     return new TripWriteResult(
                         TripWriteOutcome.InvalidState);
+                }
+
+                // General itinerary editing is restricted to planning-only stops.
+                // Preserve any historical or non-pending activity, including
+                // an inconsistent legacy Saved/Draft trip, by failing closed.
+                bool hasHistoricalActivity = await _context.TripStops
+                    .AsNoTracking()
+                    .AnyAsync(stop => stop.TripId == trip.TripId &&
+                        stop.StopStatus != "Pending", cancellationToken);
+
+                if (hasHistoricalActivity)
+                {
+                    return new TripWriteResult(TripWriteOutcome.InvalidState);
                 }
 
                 // Apply EF Core concurrency protection.
@@ -328,6 +349,43 @@ public sealed class TripWriteRepository
         }
     }
 
+    // Serialize only Trip Planning writes from the same traveler, across SQL sessions.
+    // This prevents Serializable range/read-to-write lock conversion deadlocks while
+    // preserving the original caller RowVersion and all existing authorization checks.
+    // The lock is scoped to the existing transaction and released on commit/rollback.
+    private async Task AcquireTravelerWriteLockAsync(
+        Guid travelerUserId,
+        CancellationToken cancellationToken)
+    {
+        var current = _context.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("Trip write transaction is missing.");
+
+        await using var command = _context.Database.GetDbConnection().CreateCommand();
+        command.Transaction = current.GetDbTransaction();
+        command.CommandTimeout = 30;
+        command.CommandText = """
+            DECLARE @lockResult int;
+            EXEC @lockResult = sys.sp_getapplock
+                @Resource = @resource,
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction',
+                @LockTimeout = 15000,
+                @DbPrincipal = N'public';
+            SELECT @lockResult;
+            """;
+
+        var resource = command.CreateParameter();
+        resource.ParameterName = "@resource";
+        resource.DbType = DbType.String;
+        resource.Value = "SoloMate.TripPlanning.TravelerWrite:" + travelerUserId.ToString("N");
+        command.Parameters.Add(resource);
+
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        if (result is null || result is DBNull || Convert.ToInt32(result) < 0)
+        {
+            throw new InvalidOperationException("Trip Planning write lock unavailable.");
+        }
+    }
     private void AddItineraryChildren(
         Guid tripId,
         TripWritePlan plan,
@@ -512,6 +570,8 @@ public sealed class TripWriteRepository
             throw new ValidationException(
                 "Invalid trip date range.");
         }
+
+        TripPlanningApprovedPolicies.ValidateDuration(plan.StartDate, plan.EndDate);
 
         string? travelMode =
             _policy.AllowedTravelModes.FirstOrDefault(

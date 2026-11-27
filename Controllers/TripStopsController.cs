@@ -143,7 +143,9 @@ public sealed class TripStopsController : ControllerBase
 
                         rowVersion = result.RowVersion,
 
-                        message = successMessage
+                        message = successMessage,
+
+                        warnings = result.Warnings
                     });
 
                 case TripWriteOutcome.NotFound:

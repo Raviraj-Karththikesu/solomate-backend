@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Services.Authentication;
 
 namespace Solo_Mate_backend.Services.TripPlanning;
 
@@ -28,14 +30,14 @@ public sealed class TripPlanningCaller
 
         if (!identity.HasClaim(
                 identity.RoleClaimType,
-                "TRAVELER"))
+                AuthConstants.Roles.Traveler))
         {
             return null;
         }
 
         var subjectClaims = identity.Claims
             .Where(c =>
-                c.Type == "sub" ||
+                c.Type == AuthConstants.JwtClaims.Subject ||
                 c.Type == ClaimTypes.NameIdentifier)
             .ToArray();
 
@@ -76,7 +78,11 @@ public sealed class TripPlanningCaller
                 .AnyAsync(user =>
                     user.UserId == userId &&
                     user.IsActive &&
-                    user.Role == UserRole.Traveler,
+                    user.Role == UserRole.Traveler &&
+                    !_context.Set<AccountRestriction>()
+                        .Any(restriction =>
+                            restriction.UserId == user.UserId &&
+                            restriction.EndedAt == null),
                     cancellationToken);
 
         return validTraveler

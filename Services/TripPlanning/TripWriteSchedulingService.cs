@@ -56,10 +56,19 @@ public sealed class TripWriteSchedulingService
         _policy = policy;
     }
 
-    public async Task<IReadOnlyList<TripWriteDaySchedule>>
-        BuildAsync(
-            TripWritePlan plan,
-            CancellationToken cancellationToken = default)
+    // Retain the existing schedule-only contract for existing callers.
+    public async Task<IReadOnlyList<TripWriteDaySchedule>> BuildAsync(
+        TripWritePlan plan,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await BuildWithWarningsAsync(plan, cancellationToken);
+        return result.Days;
+    }
+
+    public async Task<(IReadOnlyList<TripWriteDaySchedule> Days,
+        IReadOnlyList<string> Warnings)> BuildWithWarningsAsync(
+        TripWritePlan plan,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
 
@@ -191,6 +200,7 @@ public sealed class TripWriteSchedulingService
         var results =
             new List<TripWriteDaySchedule>();
 
+        var warnings = new List<string>();
         int routeLegIndex = 0;
 
         // Generate each manually assigned day separately.
@@ -261,9 +271,12 @@ public sealed class TripWriteSchedulingService
                 throw new TripScheduleConflictException(
                     $"The selected attractions cannot fit " +
                     $"within Day {day.DayNumber}. " +
+                    "The assigned itinerary day remains unscheduled. " +
                     "Adjust the dates, stops or visit durations.");
             }
 
+            // Do not discard reported availability limitations.
+            warnings.AddRange(schedule.Warnings);
             var generatedDay = schedule.Days[0];
 
             if (!generatedDay.Stops
@@ -291,7 +304,7 @@ public sealed class TripWriteSchedulingService
                     Array.AsReadOnly(generatedStops)));
         }
 
-        return results.AsReadOnly();
+        return (results.AsReadOnly(), Array.AsReadOnly(warnings.Distinct(StringComparer.Ordinal).ToArray()));
     }
 
     private async Task<PublicRouteWaypoint>
@@ -388,12 +401,12 @@ public sealed class TripWriteSchedulingService
                 "A trip must contain between 1 and 48 attractions.");
         }
 
-        if (plan.Days.Count > 1 &&
-            !_options.AllowOvernightAtPreviousStop)
+        // No approved persisted overnight-location contract exists yet.
+        if (plan.Days.Count > 1)
         {
             throw new TripScheduleConflictException(
-                "Multi-day routing requires an approved " +
-                "overnight location policy.");
+                "Multi-day routing is unavailable until the " +
+                "approved overnight location contract is integrated.");
         }
     }
 }

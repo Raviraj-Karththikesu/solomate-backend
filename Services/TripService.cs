@@ -37,6 +37,20 @@ public sealed class TripService : ITripService
         _policy = policy;
     }
 
+    // The user identifier must come from authenticated server-side context.
+    public Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
+        Guid userId, CancellationToken cancellationToken = default)
+    {
+        ValidateUserId(userId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var sriLankaToday = DateOnly.FromDateTime(
+            DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromMinutes(330)).DateTime);
+
+        return _tripRepository.GetUpcomingTripsAsync(
+            userId, sriLankaToday, cancellationToken);
+    }
+
     public Task<PagedResultDto<TripListItemDto>> GetMyTripsAsync(
         Guid userId, TripListQuery query,
         CancellationToken cancellationToken = default)

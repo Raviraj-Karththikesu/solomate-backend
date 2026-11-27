@@ -10,7 +10,7 @@ namespace Solo_Mate_backend.Services.TripPlanning;
 public static class TripPlanningRegistration
 {
     // Called only by the lead during centralized integration.
-    // The host must register AppDbContext, IRoutingService and authentication.
+    // The host must register AppDbContext and authentication.
     // This method does not activate [NonController] controllers.
     public static IServiceCollection AddTripPlanningModule(
         this IServiceCollection services,
@@ -26,6 +26,9 @@ public static class TripPlanningRegistration
         services.AddSingleton(writePolicy);
         services.AddSingleton(lifecyclePolicy);
         services.AddSingleton(schedulingOptions);
+
+        // Live routing is not approved. Tests may replace this registration.
+        services.AddScoped<IRoutingService, UnavailableTripRoutingService>();
 
         services.AddScoped<IAttractionRepository, AttractionRepository>();
         services.AddScoped<IPublicRouteLocationRepository, PublicRouteLocationRepository>();
