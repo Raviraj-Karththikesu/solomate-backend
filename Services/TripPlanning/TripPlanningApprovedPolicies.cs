@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.Services.TripPlanning;
@@ -20,8 +20,8 @@ public static class TripPlanningApprovedPolicies
 
     // Do not register until lifecycle dependency checks are implemented.
     public static TripLifecyclePolicy CreateLifecyclePolicy() => new(
-        AllowCancelInProgress: true,
-        DeletableStatuses: Array.AsReadOnly(new[] { "Draft", "Saved", "Cancelled" }));
+        AllowCancelInProgress: false,
+        DeletableStatuses: Array.Empty<string>());
 
     public static SchedulingOptions CreateSchedulingOptions() => new(
         DailyStart: new TimeOnly(8, 0),

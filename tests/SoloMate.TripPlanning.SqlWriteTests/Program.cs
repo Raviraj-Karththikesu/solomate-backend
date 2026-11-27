@@ -17,6 +17,34 @@ using Solo_Mate_backend.Services.TripPlanning;
 const string server = @"(localdb)\MSSQLLocalDB";
 const string database = "SoloMate_TripPlanning_Release08_Test";
 const string databaseGuid = "3151D8D4-9220-4552-89D3-7ED4DFC96157";
+var sqlExecutionOptIn =
+    Environment.GetEnvironmentVariable("SOLOMATE_SQL_TEST_EXECUTION_OPT_IN");
+
+var sqlApprovalReference =
+    Environment.GetEnvironmentVariable("SOLOMATE_SQL_TEST_APPROVAL_REFERENCE");
+
+var sqlApprovedDatabase =
+    Environment.GetEnvironmentVariable("SOLOMATE_SQL_TEST_APPROVED_DATABASE");
+
+var sqlApprovedDatabaseGuid =
+    Environment.GetEnvironmentVariable("SOLOMATE_SQL_TEST_APPROVED_DATABASE_GUID");
+
+if (!string.Equals(
+        sqlExecutionOptIn,
+        "I_ACKNOWLEDGE_SQL_FIXTURE_WRITES",
+        StringComparison.Ordinal)
+    || string.IsNullOrWhiteSpace(sqlApprovalReference)
+    || !string.Equals(sqlApprovedDatabase, database, StringComparison.Ordinal)
+    || !string.Equals(sqlApprovedDatabaseGuid, databaseGuid, StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine(
+        "BLOCKED: Explicit Project Lead SQL execution approval and exact database identity are required.");
+
+    Console.Error.WriteLine(
+        "No database connection or fixture operation was started.");
+
+    return 2;
+}
 const string connection = "Server=" + server + ";Database=" + database + ";Trusted_Connection=True;TrustServerCertificate=True";
 var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
 {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
@@ -26,11 +26,9 @@ public sealed record TripLifecyclePolicy(
             TripLifecycleOperation.Complete =>
                 currentStatus == "InProgress",
 
-            TripLifecycleOperation.Cancel =>
-                currentStatus == "Draft" ||
-                currentStatus == "Saved" ||
-                (currentStatus == "InProgress" &&
-                 AllowCancelInProgress),
+            // Cancellation remains unavailable until its dependencies
+            // and safety requirements receive explicit approval.
+            TripLifecycleOperation.Cancel => false,
 
             TripLifecycleOperation.Delete =>
                 DeletableStatuses.Contains(

@@ -1,4 +1,5 @@
-﻿
+
+using Solo_Mate_backend.Interfaces.Repositories;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
@@ -234,20 +235,27 @@ Run("Unapproved overnight assumption disabled", () =>
 });
 
 // TEST 12
-Run("Approved soft deletion statuses", () =>
+Run("Cancel and Delete remain unavailable", () =>
 {
     var policy =
         TripPlanningApprovedPolicies.CreateLifecyclePolicy();
 
-    Require(
-        policy.DeletableStatuses.ToHashSet()
-            .SetEquals(new[]
-            {
-                "Draft",
-                "Saved",
-                "Cancelled"
-            }),
-        "Unexpected deletable statuses.");
+    Require(!policy.AllowCancelInProgress,
+        "In-progress cancellation must remain disabled.");
+
+    Require(policy.DeletableStatuses.Count == 0,
+        "No trip status may be deletable.");
+
+    foreach (var status in new[] { "Draft", "Saved", "InProgress", "Cancelled" })
+    {
+        Require(
+            !policy.CanExecute(status, TripLifecycleOperation.Cancel),
+            "Cancellation unexpectedly allowed for " + status);
+
+        Require(
+            !policy.CanExecute(status, TripLifecycleOperation.Delete),
+            "Deletion unexpectedly allowed for " + status);
+    }
 });
 
 // TEST 13
