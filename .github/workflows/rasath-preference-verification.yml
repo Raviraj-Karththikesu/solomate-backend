@@ -52,4 +52,4 @@ jobs:
         env:
           SOLOMATE_CI_SQL_MASTER: 'Server=127.0.0.1,1433;Database=master;User Id=sa;Password=CIonly_2026_RasathSql!;Encrypt=True;TrustServerCertificate=True;Connect Timeout=5'
         run: |
-          dotnet run --project tests/SoloMate.Rasath.PreferenceVerification/SoloMate.Rasath.PreferenceVerification.csproj --configuration Release --no-build --no-restore
+          dotnet tests/SoloMate.Rasath.PreferenceVerification/bin/Release/net8.0/SoloMate.Rasath.PreferenceVerification.dll
