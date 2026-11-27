@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Solo_Mate_backend.DTOs.Settings;
 
@@ -14,4 +15,7 @@ public sealed class UpdateUserPreferenceRequest
         @"\A(System|Light|Dark)\z",
         ErrorMessage = "Theme must be System, Light or Dark.")]
     public required string Theme { get; init; }
+
+    [JsonRequired]
+    public DateTimeOffset? ExpectedVersion { get; init; }
 }

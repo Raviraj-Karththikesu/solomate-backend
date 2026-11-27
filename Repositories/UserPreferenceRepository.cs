@@ -1,9 +1,12 @@
 using System.Data;
+using System.ComponentModel.DataAnnotations;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.Settings;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Services;
 
 namespace Solo_Mate_backend.Repositories;
 
@@ -91,12 +94,33 @@ public sealed class UserPreferenceRepository
                 item => item.UserId == userId,
                 cancellationToken);
 
+        if (request.ExpectedVersion is { } version &&
+            version.Offset != TimeSpan.Zero)
+        {
+            throw new ValidationException(
+                "ExpectedVersion must use UTC (+00:00).");
+        }
+
+        if (existing is null && request.ExpectedVersion.HasValue)
+        {
+            throw new ProfileConflictException(
+                "Preference version conflict. Reload before retrying.");
+        }
+
+        if (existing is not null &&
+            (!request.ExpectedVersion.HasValue ||
+             request.ExpectedVersion.Value != existing.UpdatedAtUtc))
+        {
+            throw new ProfileConflictException(
+                "Preferences changed. Reload before retrying.");
+        }
+
         var now = DateTimeOffset.UtcNow;
 
         if (existing is not null &&
-            existing.UpdatedAtUtc > now)
+            now <= existing.UpdatedAtUtc)
         {
-            now = existing.UpdatedAtUtc;
+            now = existing.UpdatedAtUtc.AddTicks(1);
         }
 
         if (existing is null)
@@ -113,6 +137,8 @@ public sealed class UserPreferenceRepository
 
                 ThemeMode = request.Theme,
 
+                HelpingModeEnabled = false,
+
                 UpdatedAtUtc = now
             };
 
@@ -123,6 +149,13 @@ public sealed class UserPreferenceRepository
                 await _dbContext.SaveChangesAsync(
                     cancellationToken);
             }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is SqlException sql &&
+                      (sql.Number is 2601 or 2627))
+            {
+                throw new ProfileConflictException(
+                    "Preferences created concurrently. Reload before retrying.");
+            }
             finally
             {
                 _dbContext.Entry(preference).State =
@@ -131,12 +164,17 @@ public sealed class UserPreferenceRepository
         }
         else
         {
-            // Owner-scoped update without introducing
-            // a concurrency token absent from the schema.
+            // Use existing UpdatedAtUtc as the concurrency token.
+            // Preserve HelpingModeEnabled and unrelated columns.
+            var expectedVersion = request.ExpectedVersion
+                ?? throw new ProfileConflictException(
+                    "Expected preference version is required.");
 
             var affectedRows =
                 await _dbContext.UserPreferences
-                    .Where(item => item.UserId == userId)
+                    .Where(item =>
+                        item.UserId == userId &&
+                        item.UpdatedAtUtc == expectedVersion)
                     .ExecuteUpdateAsync(
                         setters => setters
                             .SetProperty(
@@ -152,8 +190,8 @@ public sealed class UserPreferenceRepository
 
             if (affectedRows != 1)
             {
-                throw new DbUpdateConcurrencyException(
-                    "The preference record changed unexpectedly.");
+                throw new ProfileConflictException(
+                    "Preferences changed during update. Reload before retrying.");
             }
         }
 

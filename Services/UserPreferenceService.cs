@@ -84,6 +84,14 @@ public sealed class UserPreferenceService
         ArgumentNullException.ThrowIfNull(
             request);
 
+        // Validate the canonical UTC concurrency token.
+        if (request.ExpectedVersion is { } version &&
+            version.Offset != TimeSpan.Zero)
+        {
+            throw new System.ComponentModel.DataAnnotations.ValidationException(
+                "ExpectedVersion must use UTC (+00:00).");
+        }
+
         // Validate language length, language format
         // and supported theme before persistence.
 
