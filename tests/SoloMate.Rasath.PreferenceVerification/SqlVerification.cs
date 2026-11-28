@@ -1,6 +1,6 @@
 // CI-only verification. This file belongs to the isolated verification test project.
 // It must not be copied to production application code.
-using System.Runtime.CompilerServices;
+
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -22,8 +22,8 @@ internal static class SqlVerification
 {
     private const string Prefix = "SoloMate_Rasath_CI_";
 
-    [ModuleInitializer]
-    internal static void Initialize()
+
+    internal static async Task ExecuteAsync()
     {
         // Prevent accidental local or shared-database access.
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
@@ -35,7 +35,8 @@ internal static class SqlVerification
         string master = Environment.GetEnvironmentVariable("SOLOMATE_CI_SQL_MASTER")
             ?? throw new InvalidOperationException("Missing CI-only SQL connection configuration.");
 
-        RunAsync(master).GetAwaiter().GetResult();
+        Console.WriteLine("START: Isolated SQL verification");
+        await RunAsync(master);
     }
 
     private static UpdateUserPreferenceRequest Request(
@@ -72,7 +73,9 @@ internal static class SqlVerification
             .UseSqlServer(database.ConnectionString, sql => sql.CommandTimeout(90))
             .Options;
 
+        Console.WriteLine("START: SQL readiness check");
         await WaitForSqlAsync(master.ConnectionString);
+        Console.WriteLine("PASS: SQL service ready");
         bool created = false;
         try
         {
@@ -82,7 +85,9 @@ internal static class SqlVerification
 
             await using (var setup = new AppDbContext(options))
             {
+                Console.WriteLine("START: Apply approved migrations");
                 await setup.Database.MigrateAsync();
+                Console.WriteLine("PASS: Migration execution completed");
                 var applied = (await setup.Database.GetAppliedMigrationsAsync()).ToArray();
                 Check(applied.Length == 8, "SQL-01 approved eight migrations applied");
             }

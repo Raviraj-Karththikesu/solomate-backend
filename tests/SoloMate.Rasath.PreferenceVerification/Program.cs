@@ -136,6 +136,9 @@ Console.WriteLine($"STEP 87H.1: {passed}/10 PASS");
 Console.WriteLine("Database operations: NONE");
 Console.WriteLine("SQL concurrency: NOT TESTED");
 
+Console.WriteLine("START: SQL verification phase");
+await SoloMate.Rasath.PreferenceVerification.SqlVerification.ExecuteAsync();
+
 sealed class FakePreferenceRepository : IUserPreferenceRepository
 {
     public int Writes { get; private set; }
