@@ -1,0 +1,324 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Solo_Mate_backend.DTOs.TripPlanning;
+using Solo_Mate_backend.Helpers;
+using Solo_Mate_backend.Interfaces.Services;
+
+namespace Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
+
+/// <summary>
+/// Approved Google Maps Platform settings. The API key comes only from untracked
+/// configuration (user secrets or environment); it is never logged or returned.
+/// </summary>
+public sealed class GoogleMapsOptions
+{
+    public const string HttpClientName = "SoloMate.GoogleMaps";
+    public const string RoutesEndpoint = "https://routes.googleapis.com/directions/v2:computeRoutes";
+    public const string PlacesBase = "https://places.googleapis.com/v1/";
+    // computeRoutes accepts at most 25 intermediate waypoints.
+    public const int MaximumIntermediates = 25;
+
+    public GoogleMapsOptions(string apiKey, TimeSpan timeout, string languageCode, string regionCode)
+    {
+        ApiKey = apiKey;
+        Timeout = timeout;
+        LanguageCode = languageCode;
+        RegionCode = regionCode;
+    }
+
+    internal string ApiKey { get; }
+    public TimeSpan Timeout { get; }
+    public string LanguageCode { get; }
+    public string RegionCode { get; }
+}
+
+/// <summary>
+/// Google Routes API (computeRoutes) behind the existing IRoutingService contract
+/// (Task 01 section 7.2). Real road distance and duration only; TRAFFIC_UNAWARE
+/// (no live traffic); legs kept in the traveler's manual order (no billed waypoint
+/// optimization). A missing or failed leg is reported Partial/Unavailable and never totalled.
+/// </summary>
+public sealed class GoogleRoutesService(IHttpClientFactory httpClients, GoogleMapsOptions options, TimeProvider clock)
+    : IRoutingService
+{
+    public const string ProviderName = "GoogleRoutes";
+    private const string FieldMask =
+        "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration";
+
+    public async Task<RouteEstimateResponse> ComputeAsync(PublicRouteWaypoint origin, PublicRouteWaypoint destination,
+        IReadOnlyList<PublicRouteWaypoint> intermediateStops, string travelMode, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(intermediateStops);
+        var mode = travelMode?.Trim().ToUpperInvariant() ?? string.Empty;
+        // Same app-facing validation as the existing routing adapters.
+        if (mode != "DRIVE") throw new ValidationException("Only DRIVE mode is enabled currently.");
+        if (intermediateStops.Count > 48) throw new ValidationException("Maximum 50 total waypoints are supported.");
+
+        var waypoints = new List<PublicRouteWaypoint> { origin };
+        waypoints.AddRange(intermediateStops);
+        waypoints.Add(destination);
+        foreach (var point in waypoints)
+            if (point is null || !DistanceCalculator.IsValidCoordinates(point.Latitude, point.Longitude))
+                throw new ValidationException("Invalid route coordinates.");
+
+        if (intermediateStops.Count > GoogleMapsOptions.MaximumIntermediates)
+            return Unavailable(mode, waypoints, "Too many stops for one provider route request (maximum 25 intermediate stops).");
+
+        static object Waypoint(PublicRouteWaypoint p) =>
+            new { location = new { latLng = new { latitude = p.Latitude, longitude = p.Longitude } } };
+        var body = new
+        {
+            origin = Waypoint(origin),
+            destination = Waypoint(destination),
+            intermediates = intermediateStops.Select(Waypoint).ToArray(),
+            travelMode = "DRIVE",
+            routingPreference = "TRAFFIC_UNAWARE",
+            computeAlternativeRoutes = false,
+            languageCode = options.LanguageCode,
+            units = "METRIC"
+        };
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(options.Timeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, GoogleMapsOptions.RoutesEndpoint)
+            {
+                Content = JsonContent.Create(body)
+            };
+            request.Headers.Add("X-Goog-Api-Key", options.ApiKey);
+            request.Headers.Add("X-Goog-FieldMask", FieldMask);
+            using var response = await httpClients.CreateClient(GoogleMapsOptions.HttpClientName)
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+                return Unavailable(mode, waypoints, GoogleMapsErrors.Describe((int)response.StatusCode, "Routing"));
+
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
+            if (!document.RootElement.TryGetProperty("routes", out var routes) || routes.ValueKind != JsonValueKind.Array ||
+                routes.GetArrayLength() == 0)
+                return Unavailable(mode, waypoints, "No route was returned for these stops.");
+            return Parse(routes[0], mode, waypoints);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Unavailable(mode, waypoints, "Routing request timed out.");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException)
+        {
+            return Unavailable(mode, waypoints, "Routing provider is unavailable.");
+        }
+    }
+
+    private RouteEstimateResponse Parse(JsonElement route, string mode, IReadOnlyList<PublicRouteWaypoint> waypoints)
+    {
+        if (!route.TryGetProperty("legs", out var legsElement) || legsElement.ValueKind != JsonValueKind.Array ||
+            legsElement.GetArrayLength() != waypoints.Count - 1)
+            return Unavailable(mode, waypoints, "Incomplete route legs.");
+
+        var legs = new List<RouteLegDto>();
+        for (var i = 0; i < legsElement.GetArrayLength(); i++)
+        {
+            var leg = legsElement[i];
+            var duration = GoogleMapsJson.ReadDurationSeconds(leg);
+            // proto3 JSON omits zero values: a leg with a valid duration and no distanceMeters is 0 m.
+            long? distance = duration.HasValue ? GoogleMapsJson.ReadMeters(leg) ?? 0 : null;
+            legs.Add(new RouteLegDto
+            {
+                LegNumber = i + 1, FromAttractionId = waypoints[i].AttractionId, ToAttractionId = waypoints[i + 1].AttractionId,
+                DistanceMeters = distance, DurationSeconds = duration,
+                Status = duration.HasValue ? "Available" : "Unavailable"
+            });
+        }
+
+        var all = legs.All(l => l.Status == "Available");
+        var any = legs.Any(l => l.Status == "Available");
+        string? polyline = null;
+        if (all && route.TryGetProperty("polyline", out var line) &&
+            line.TryGetProperty("encodedPolyline", out var encoded) && encoded.ValueKind == JsonValueKind.String)
+            polyline = encoded.GetString();
+
+        return new RouteEstimateResponse
+        {
+            RouteStatus = all ? "Available" : any ? "Partial" : "Unavailable",
+            TravelMode = mode, Source = ProviderName,
+            DistanceMeters = all ? legs.Sum(l => l.DistanceMeters!.Value) : null,
+            DurationSeconds = all ? legs.Sum(l => l.DurationSeconds!.Value) : null,
+            EncodedPolyline = polyline, LegResults = legs.ToArray(),
+            Warnings = all
+                ? new[] { "Travel durations are estimates.", "No live traffic information included." }
+                : new[] { "One or more route segments are unavailable." },
+            CalculatedAtUtc = clock.GetUtcNow()
+        };
+    }
+
+    private RouteEstimateResponse Unavailable(string mode, IReadOnlyList<PublicRouteWaypoint> waypoints, string warning) => new()
+    {
+        RouteStatus = "Unavailable", TravelMode = mode, Source = ProviderName,
+        LegResults = Enumerable.Range(0, waypoints.Count - 1).Select(i => new RouteLegDto
+        {
+            LegNumber = i + 1, FromAttractionId = waypoints[i].AttractionId, ToAttractionId = waypoints[i + 1].AttractionId,
+            Status = "Unavailable"
+        }).ToArray(),
+        Warnings = new[] { warning }, CalculatedAtUtc = clock.GetUtcNow()
+    };
+}
+
+/// <summary>
+/// Google Places API (New): Place Details and Text Search with minimal field masks
+/// (Essentials-tier fields only). Place IDs may be stored; other content follows Google's
+/// caching terms, so results are returned for immediate use and not persisted here.
+/// </summary>
+public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMapsOptions options, TimeProvider clock)
+    : IPlaceDetailsProvider
+{
+    public const string ProviderName = "GooglePlaces";
+    private const string DetailsMask = "id,displayName,formattedAddress,location,googleMapsUri";
+    private const string SearchMask = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
+
+    public async Task<PlaceDetailsResult> GetPlaceAsync(string placeId, CancellationToken cancellationToken = default)
+    {
+        // Place IDs are opaque provider tokens: allow only URL-safe characters.
+        if (string.IsNullOrWhiteSpace(placeId) || placeId.Length > 512 ||
+            !placeId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            throw new ValidationException("Invalid place identifier.");
+
+        var url = $"{GoogleMapsOptions.PlacesBase}places/{Uri.EscapeDataString(placeId)}" +
+                  $"?languageCode={Uri.EscapeDataString(options.LanguageCode)}&regionCode={Uri.EscapeDataString(options.RegionCode)}";
+        var (status, root, warning) = await SendAsync(new HttpRequestMessage(HttpMethod.Get, url), DetailsMask, cancellationToken);
+        using (root)
+        {
+            if (root is null) return UnavailablePlace(warning!);
+            return Map(root.RootElement) ?? UnavailablePlace("Place details were incomplete.");
+        }
+    }
+
+    public async Task<PlaceSearchResult> SearchTextAsync(string textQuery, double? biasLatitude, double? biasLongitude,
+        double? biasRadiusMeters, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(textQuery) || textQuery.Length > 200)
+            throw new ValidationException("Search text must contain 1 to 200 characters.");
+        var hasBias = biasLatitude.HasValue || biasLongitude.HasValue || biasRadiusMeters.HasValue;
+        if (hasBias && (biasLatitude is not double lat || biasLongitude is not double lon || biasRadiusMeters is not double radius ||
+                        !DistanceCalculator.IsValidCoordinates(lat, lon) || !(radius > 0 && radius <= 50000)))
+            throw new ValidationException("Location bias requires valid coordinates and a 1-50000 m radius.");
+
+        var body = new Dictionary<string, object>
+        {
+            ["textQuery"] = textQuery.Trim(), ["languageCode"] = options.LanguageCode, ["regionCode"] = options.RegionCode,
+            ["pageSize"] = 10
+        };
+        if (hasBias)
+            body["locationBias"] = new
+            {
+                circle = new { center = new { latitude = biasLatitude, longitude = biasLongitude }, radius = biasRadiusMeters }
+            };
+        var request = new HttpRequestMessage(HttpMethod.Post, GoogleMapsOptions.PlacesBase + "places:searchText")
+        {
+            Content = JsonContent.Create(body)
+        };
+        var (status, root, warning) = await SendAsync(request, SearchMask, cancellationToken);
+        using (root)
+        {
+            if (root is null)
+                return new PlaceSearchResult { Status = "Unavailable", Source = ProviderName, Warnings = new[] { warning! }, RetrievedAtUtc = clock.GetUtcNow() };
+            var places = root.RootElement.TryGetProperty("places", out var array) && array.ValueKind == JsonValueKind.Array
+                ? array.EnumerateArray().Select(Map).OfType<PlaceDetailsResult>().ToList()
+                : new List<PlaceDetailsResult>();
+            return new PlaceSearchResult
+            {
+                // An empty result is a real provider answer, not a failure.
+                Status = "Available", Source = ProviderName, Places = places, RetrievedAtUtc = clock.GetUtcNow(),
+                Warnings = places.Count == 0 ? new[] { "No matching places were found." } : Array.Empty<string>()
+            };
+        }
+    }
+
+    private async Task<(int Status, JsonDocument? Root, string? Warning)> SendAsync(HttpRequestMessage request, string fieldMask,
+        CancellationToken cancellationToken)
+    {
+        using (request)
+        {
+            request.Headers.Add("X-Goog-Api-Key", options.ApiKey);
+            request.Headers.Add("X-Goog-FieldMask", fieldMask);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(options.Timeout);
+            try
+            {
+                using var response = await httpClients.CreateClient(GoogleMapsOptions.HttpClientName)
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                if (!response.IsSuccessStatusCode)
+                    return ((int)response.StatusCode, null, GoogleMapsErrors.Describe((int)response.StatusCode, "Places"));
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+                return (200, await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token), null);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return (0, null, "Places request timed out.");
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException)
+            {
+                return (0, null, "Places provider is unavailable.");
+            }
+        }
+    }
+
+    private PlaceDetailsResult? Map(JsonElement place)
+    {
+        if (place.ValueKind != JsonValueKind.Object || !place.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
+            !place.TryGetProperty("location", out var location) ||
+            !location.TryGetProperty("latitude", out var lat) || !lat.TryGetDouble(out var latitude) ||
+            !location.TryGetProperty("longitude", out var lon) || !lon.TryGetDouble(out var longitude) ||
+            !DistanceCalculator.IsValidCoordinates(latitude, longitude))
+            return null;
+        string? name = place.TryGetProperty("displayName", out var display) && display.TryGetProperty("text", out var text)
+            ? text.GetString() : null;
+        return new PlaceDetailsResult
+        {
+            Status = "Available", Source = ProviderName, PlaceId = id.GetString(), DisplayName = name,
+            FormattedAddress = place.TryGetProperty("formattedAddress", out var address) ? address.GetString() : null,
+            Latitude = latitude, Longitude = longitude,
+            GoogleMapsUri = place.TryGetProperty("googleMapsUri", out var uri) ? uri.GetString() : null,
+            RetrievedAtUtc = clock.GetUtcNow()
+        };
+    }
+
+    private PlaceDetailsResult UnavailablePlace(string warning) => new()
+    {
+        Status = "Unavailable", Source = ProviderName, Warnings = new[] { warning }, RetrievedAtUtc = clock.GetUtcNow()
+    };
+}
+
+internal static class GoogleMapsErrors
+{
+    // Sanitized: provider bodies (which can echo request details) are never surfaced.
+    public static string Describe(int status, string api) => status switch
+    {
+        400 => $"{api} request was rejected by the provider.",
+        401 or 403 => $"{api} API authorization failed (key, API enablement or billing).",
+        404 => $"{api} resource was not found.",
+        429 => $"{api} API usage limit reached.",
+        _ => $"{api} provider returned HTTP {status}."
+    };
+}
+
+internal static class GoogleMapsJson
+{
+    /// <summary>Protobuf Duration JSON, e.g. "1234s" or "12.5s"; rounded up to whole seconds.</summary>
+    public static long? ReadDurationSeconds(JsonElement leg)
+    {
+        if (!leg.TryGetProperty("duration", out var value) || value.ValueKind != JsonValueKind.String) return null;
+        var text = value.GetString();
+        if (text is null || !text.EndsWith('s') ||
+            !double.TryParse(text[..^1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) ||
+            !double.IsFinite(seconds) || seconds < 0 || seconds > int.MaxValue)
+            return null;
+        return (long)Math.Ceiling(seconds);
+    }
+
+    public static long? ReadMeters(JsonElement leg) =>
+        leg.TryGetProperty("distanceMeters", out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt64(out var meters) && meters >= 0 && meters <= int.MaxValue ? meters : null;
+}

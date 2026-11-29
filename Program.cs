@@ -61,6 +61,16 @@ if (jwtEnabled)
 
     builder.Services.AddJwtSecurityFoundation(
         builder.Configuration);
+
+    // P-1: public authentication API (fails closed without OTP secret,
+    // password blocklist and the full rate-limit rule set).
+    if (builder.Configuration.GetValue<bool>("Authentication:ApiEnabled"))
+    {
+        builder.Services.AddAuthenticationApiModule(builder.Configuration);
+        mvc.ConfigureApplicationPartManager(manager =>
+            manager.FeatureProviders.Add(
+                new Solo_Mate_backend.Controllers.Authentication.AuthenticationControllerFeatureProvider(true)));
+    }
 }
 
 // Trip Planning stays dormant unless explicitly enabled for an approved local test.
@@ -73,6 +83,10 @@ if (tripPlanningEnabled)
         TripPlanningApprovedPolicies.CreateWritePolicy(),
         TripPlanningApprovedPolicies.CreateLifecyclePolicy(),
         TripPlanningApprovedPolicies.CreateSchedulingOptions());
+
+    // P-7: Google Routes / Places. No-op unless GoogleMaps:*:Enabled; requires an API key.
+    Solo_Mate_backend.Services.TripPlanning.GoogleMaps.GoogleMapsRegistration
+        .AddGoogleMapsIntegration(builder.Services, builder.Configuration);
 }
 
 // Connect Me: explicitly enabled Development integration only.
@@ -135,11 +149,46 @@ if (serviceProvidersEnabled)
     builder.Services.AddSingleton(providerGuard);
     builder.Services.AddServiceProviderModule();
 
+    // P-9: upload policy (no-op without ServiceProviders:Uploads; uploads then fail closed).
+    builder.Services.AddProviderAssetUploads(builder.Configuration);
+
     mvc.ConfigureApplicationPartManager(parts =>
     {
         parts.FeatureProviders.Add(
             new DevelopmentProviderControllers());
     });
+}
+
+// P-5: HelpMe. Development + centralized JWT only; requires approved categories/urgencies.
+if (builder.Configuration.GetValue<bool>("HelpMe:Enabled"))
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+    {
+        throw new InvalidOperationException(
+            "HelpMe requires Development and centralized JWT.");
+    }
+
+    Solo_Mate_backend.Services.HelpMe.Application.HelpMeServiceRegistration
+        .AddHelpMeModule(builder.Services, builder.Configuration, builder.Environment);
+    mvc.ConfigureApplicationPartManager(parts =>
+        parts.FeatureProviders.Add(
+            new Solo_Mate_backend.Controllers.HelpMe.HelpMeControllerFeatureProvider(true)));
+}
+
+// P-6: Notifications inbox, preferences and devices (worker only with approved cadence).
+if (builder.Configuration.GetValue<bool>("Notifications:ApiEnabled"))
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+    {
+        throw new InvalidOperationException(
+            "Notifications require Development and centralized JWT.");
+    }
+
+    Solo_Mate_backend.Services.Notifications.Application.NotificationServiceRegistration
+        .AddNotificationsModule(builder.Services, builder.Configuration, builder.Environment);
+    mvc.ConfigureApplicationPartManager(parts =>
+        parts.FeatureProviders.Add(
+            new Solo_Mate_backend.Controllers.Notifications.NotificationsControllerFeatureProvider(true)));
 }
 
 // Swagger
@@ -163,6 +212,9 @@ builder.Services.AddSwaggerGen(options =>
             ConnectMeSwaggerOperationFilter>();
     }
 });
+
+// P-11: document the centralized JWT bearer scheme on every [Authorize] operation.
+builder.Services.AddSoloMateSwaggerSecurity();
 
 // Authorization
 builder.Services.AddAuthorization();

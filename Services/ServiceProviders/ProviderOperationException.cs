@@ -11,7 +11,11 @@ public enum ProviderOperationError
     NotFound,
     InvalidInput,
     Conflict,
-    PolicyPending
+    PolicyPending,
+    // Upload outcomes (Task 08 section 09: 413 / 415; 503 dependency unavailable).
+    PayloadTooLarge,
+    UnsupportedMediaType,
+    Unavailable
 }
 
 public sealed class ProviderOperationException : Exception

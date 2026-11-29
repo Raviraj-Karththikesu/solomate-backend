@@ -1,0 +1,244 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Solo_Mate_backend.DTOs.HelpMe;
+using Solo_Mate_backend.DTOs.HelpMe.Requests;
+using Solo_Mate_backend.DTOs.HelpMe.Responses;
+using Solo_Mate_backend.Interfaces.Services.HelpMe;
+using Solo_Mate_backend.Services.Authentication;
+using Solo_Mate_backend.Services.HelpMe.Application;
+using L = Solo_Mate_backend.Services.HelpMe.Lifecycle;
+
+namespace Solo_Mate_backend.Controllers.HelpMe;
+
+/// <summary>
+/// HelpMe REST API (Task 03 section 09 routes). Traveler-only; Helping Mode is
+/// a flag on the same traveler identity, not a separate role. Activated only
+/// through HelpMeControllerFeatureProvider.
+/// </summary>
+[NonController]
+[ApiController]
+[Route("api/v1")]
+[Authorize(Roles = AuthConstants.Roles.Traveler)]
+[HelpMeProblem]
+public sealed class HelpMeController(
+    IHelpRequestService requests,
+    IHelpOfferService offers,
+    IHelpAssignmentService assignments,
+    IHelpCancellationService cancellation,
+    IHelpFeedbackService feedback,
+    IHelperDiscoveryService discovery,
+    IHelpingModeService helpingMode,
+    IHelperSkillService skills,
+    IHelpRequestTimelineService timeline,
+    IHelpMeReferenceService reference,
+    IHelpEmergencyDirectoryService emergency) : ControllerBase
+{
+    // ---------- Reference ----------
+    [HttpGet("help/categories")]
+    public ActionResult<HelpCategoriesResponseDto> GetCategories() => Ok(reference.GetCategories());
+
+    [HttpGet("emergency-contacts")]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<IReadOnlyList<EmergencyContactResponseDto>>> GetEmergencyContacts(
+        [FromQuery] string country, CancellationToken cancellationToken) =>
+        Ok(await emergency.GetVerifiedContactsAsync(country, cancellationToken));
+
+    // ---------- Requester ----------
+    [HttpPost("help-requests")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<ActionResult<HelpRequestResponseDto>> Create([FromBody] CreateHelpRequestDto body,
+        CancellationToken cancellationToken)
+    {
+        var created = await requests.CreateAsync(UserId(), body, cancellationToken);
+        return CreatedAtAction(nameof(GetRequest), new { requestId = created.RequestId }, created);
+    }
+
+    [HttpGet("help-requests/mine")]
+    public async Task<ActionResult<IReadOnlyList<HelpRequestResponseDto>>> GetMine(CancellationToken cancellationToken) =>
+        Ok(await requests.GetMyRequestsAsync(UserId(), cancellationToken));
+
+    [HttpGet("help-requests/{requestId:guid}")]
+    public async Task<ActionResult<HelpRequestResponseDto>> GetRequest(Guid requestId, CancellationToken cancellationToken) =>
+        Ok(await requests.GetAsync(UserId(), requestId, cancellationToken));
+
+    [HttpPost("help-requests/{requestId:guid}/cancel")]
+    public async Task<ActionResult<HelpRequestResponseDto>> Cancel(Guid requestId, [FromBody] HelpReasonedRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await requests.CancelAsync(UserId(), new CancelHelpRequestDto
+        {
+            RequestId = requestId, Reason = body.Reason, ExpectedVersion = body.ExpectedVersion,
+            IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken));
+
+    [HttpPost("help-requests/{requestId:guid}/complete")]
+    public async Task<ActionResult<HelpRequestResponseDto>> Complete(Guid requestId, [FromBody] HelpVersionedRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await requests.CompleteAsync(UserId(), new CompleteHelpRequestDto
+        {
+            RequestId = requestId, ExpectedVersion = body.ExpectedVersion, IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken));
+
+    [HttpPost("help-requests/{requestId:guid}/feedback")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<ActionResult<HelpFeedbackResponseDto>> SubmitFeedback(Guid requestId,
+        [FromBody] HelpFeedbackRequestDto body, CancellationToken cancellationToken)
+    {
+        var result = await feedback.SubmitAsync(UserId(), new SubmitHelpFeedbackRequestDto
+        {
+            RequestId = requestId, Stars = body.Stars, Comment = body.Comment, IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken);
+        return CreatedAtAction(nameof(GetFeedback), new { requestId }, result);
+    }
+
+    [HttpGet("help-requests/{requestId:guid}/feedback")]
+    public async Task<ActionResult<HelpFeedbackResponseDto>> GetFeedback(Guid requestId, CancellationToken cancellationToken) =>
+        await feedback.GetAsync(UserId(), requestId, cancellationToken) is { } item
+            ? Ok(item)
+            : throw new HelpMeOperationException("NOT_FOUND");
+
+    [HttpGet("help-requests/{requestId:guid}/helpers")]
+    public async Task<ActionResult<IReadOnlyList<NearbyHelperResponseDto>>> DiscoverHelpers(Guid requestId,
+        CancellationToken cancellationToken) =>
+        Ok(await discovery.DiscoverAsync(UserId(), new DiscoverHelpersRequestDto { RequestId = requestId }, cancellationToken));
+
+    [HttpGet("help-requests/{requestId:guid}/events")]
+    public async Task<ActionResult<IReadOnlyList<HelpStatusHistoryResponseDto>>> GetEvents(Guid requestId,
+        CancellationToken cancellationToken) =>
+        Ok(await timeline.GetEventsAsync(UserId(), requestId, cancellationToken));
+
+    // ---------- Helper ----------
+    [HttpGet("helpers/helping-mode")]
+    public async Task<ActionResult<HelpingModeResponseDto>> GetHelpingMode(CancellationToken cancellationToken) =>
+        Ok(await helpingMode.GetAsync(UserId(), cancellationToken));
+
+    [HttpPut("helpers/helping-mode")]
+    public async Task<ActionResult<HelpingModeResponseDto>> UpdateHelpingMode([FromBody] UpdateHelpingModeRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await helpingMode.UpdateAsync(UserId(), body, cancellationToken));
+
+    /// <summary>Availability and consented location heartbeat (spec: helpers/availability + helpers/location).</summary>
+    [HttpPut("helpers/availability")]
+    public async Task<ActionResult<HelperAvailabilityResponseDto>> UpdateAvailability(
+        [FromBody] UpdateHelperAvailabilityRequestDto body, CancellationToken cancellationToken) =>
+        Ok(await helpingMode.UpdateAvailabilityAsync(UserId(), body, cancellationToken));
+
+    [HttpGet("helpers/skills")]
+    public async Task<ActionResult<HelperSkillsResponseDto>> GetSkills(CancellationToken cancellationToken) =>
+        Ok(await skills.GetAsync(UserId(), cancellationToken));
+
+    [HttpPut("helpers/skills")]
+    public async Task<ActionResult<HelperSkillsResponseDto>> ReplaceSkills([FromBody] UpdateHelperSkillsRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await skills.ReplaceAsync(UserId(), body, cancellationToken));
+
+    [HttpGet("help-offers/mine")]
+    public async Task<ActionResult<IReadOnlyList<HelpOfferResponseDto>>> GetMyOffers(CancellationToken cancellationToken) =>
+        Ok(await offers.GetMyPendingOffersAsync(UserId(), cancellationToken));
+
+    [HttpGet("help-offers/{offerId:guid}")]
+    public async Task<ActionResult<HelpOfferResponseDto>> GetOffer(Guid offerId, CancellationToken cancellationToken) =>
+        Ok(await offers.GetAsync(UserId(), offerId, cancellationToken));
+
+    [HttpPost("help-offers/{offerId:guid}/accept")]
+    public Task<ActionResult<HelpOfferResponseDto>> Accept(Guid offerId, [FromBody] HelpVersionedRequestDto body,
+        CancellationToken cancellationToken) => Respond(offerId, true, body, cancellationToken);
+
+    [HttpPost("help-offers/{offerId:guid}/decline")]
+    public Task<ActionResult<HelpOfferResponseDto>> Decline(Guid offerId, [FromBody] HelpVersionedRequestDto body,
+        CancellationToken cancellationToken) => Respond(offerId, false, body, cancellationToken);
+
+    private async Task<ActionResult<HelpOfferResponseDto>> Respond(Guid offerId, bool accept, HelpVersionedRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await offers.RespondAsync(UserId(), new RespondToHelpOfferRequestDto
+        {
+            OfferId = offerId, Accept = accept, ExpectedVersion = body.ExpectedVersion, IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken));
+
+    [HttpGet("assignments/{assignmentId:guid}")]
+    public async Task<ActionResult<AssignmentResponseDto>> GetAssignment(Guid assignmentId, CancellationToken cancellationToken) =>
+        Ok(await assignments.GetAsync(UserId(), assignmentId, cancellationToken));
+
+    [HttpPatch("assignments/{assignmentId:guid}/status")]
+    public async Task<ActionResult<AssignmentResponseDto>> UpdateAssignmentStatus(Guid assignmentId,
+        [FromBody] AssignmentStatusRequestDto body, CancellationToken cancellationToken)
+    {
+        var status = body.Status switch
+        {
+            "ON_THE_WAY" => L.AssignmentStatus.OnTheWay,
+            "ARRIVED" => L.AssignmentStatus.Arrived,
+            _ => throw new HelpMeOperationException("VALIDATION_FAILED",
+                new Dictionary<string, string> { ["Status"] = "INVALID_STATUS" })
+        };
+        return Ok(await assignments.UpdateProgressAsync(UserId(), new UpdateAssignmentProgressRequestDto
+        {
+            AssignmentId = assignmentId, NewStatus = status, ExpectedVersion = body.ExpectedVersion,
+            IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken));
+    }
+
+    [HttpPost("assignments/{assignmentId:guid}/withdraw")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Withdraw(Guid assignmentId, [FromBody] HelpReasonedRequestDto body,
+        CancellationToken cancellationToken)
+    {
+        var result = await cancellation.WithdrawAssignmentAsync(UserId(), new WithdrawHelpAssignmentRequestDto
+        {
+            AssignmentId = assignmentId, Reason = body.Reason, ExpectedVersion = body.ExpectedVersion,
+            IdempotencyKey = body.IdempotencyKey
+        }, cancellationToken);
+        if (!result.ShouldCommit) throw new HelpMeOperationException(result.FailureCode!);
+        return NoContent();
+    }
+
+    private Guid UserId()
+    {
+        var subjects = User.FindAll(AuthConstants.JwtClaims.Subject).ToArray();
+        return subjects.Length == 1 && Guid.TryParseExact(subjects[0].Value, "D", out var id) && id != Guid.Empty
+            ? id
+            : throw new HelpMeOperationException("AUTHENTICATION_REQUIRED");
+    }
+}
+
+/// <summary>Maps HelpMe business failures to RFC 7807 problem+json with a stable code.</summary>
+public sealed class HelpMeProblemAttribute : ExceptionFilterAttribute
+{
+    public override void OnException(ExceptionContext context)
+    {
+        if (context.ExceptionHandled || context.Exception is not HelpMeOperationException error) return;
+        var problem = new ProblemDetails
+        {
+            Status = error.StatusCode,
+            Title = error.StatusCode switch
+            {
+                400 => "Invalid HelpMe request", 401 => "Authentication required", 403 => "Access denied",
+                404 => "Resource not found", 410 => "Offer expired", 503 => "Service unavailable",
+                _ => "HelpMe request conflict"
+            },
+            Instance = context.HttpContext.Request.Path
+        };
+        problem.Extensions["code"] = error.Code;
+        problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+        if (error.Errors is { Count: > 0 }) problem.Extensions["errors"] = error.Errors;
+
+        var result = new ObjectResult(problem) { StatusCode = error.StatusCode };
+        result.ContentTypes.Add("application/problem+json");
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        context.Result = result;
+        context.ExceptionHandled = true;
+    }
+}
+
+public sealed class HelpMeControllerFeatureProvider(bool enabled) : IApplicationFeatureProvider<ControllerFeature>
+{
+    private static readonly TypeInfo Controller = typeof(HelpMeController).GetTypeInfo();
+
+    public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
+    {
+        feature.Controllers.Remove(Controller);
+        if (enabled) feature.Controllers.Add(Controller);
+    }
+}

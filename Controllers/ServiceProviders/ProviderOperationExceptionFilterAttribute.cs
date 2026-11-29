@@ -23,6 +23,9 @@ public sealed class ProviderOperationExceptionFilterAttribute
             ProviderOperationError.InvalidInput => 400,
             ProviderOperationError.Conflict => 409,
             ProviderOperationError.PolicyPending => 409,
+            ProviderOperationError.PayloadTooLarge => 413,
+            ProviderOperationError.UnsupportedMediaType => 415,
+            ProviderOperationError.Unavailable => 503,
             _ => 0
         };
 
@@ -50,6 +53,15 @@ public sealed class ProviderOperationExceptionFilterAttribute
 
             ProviderOperationError.PolicyPending =>
                 "Provider operation policy pending",
+
+            ProviderOperationError.PayloadTooLarge =>
+                "File too large",
+
+            ProviderOperationError.UnsupportedMediaType =>
+                "File type not allowed",
+
+            ProviderOperationError.Unavailable =>
+                "Service unavailable",
 
             _ => "Provider operation failed"
         };

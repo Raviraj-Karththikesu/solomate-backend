@@ -35,6 +35,10 @@ public static class ProviderServiceRegistration
         services.AddScoped<global::Solo_Mate_backend.Interfaces.Services.ServiceProviders.IProviderDocumentService, global::Solo_Mate_backend.Services.ServiceProviders.ProviderDocumentService>();
         services.AddScoped<global::Solo_Mate_backend.Interfaces.Services.ServiceProviders.IProviderMediaService, global::Solo_Mate_backend.Services.ServiceProviders.ProviderMediaService>();
 
+        // Media/document uploads: fail closed (no storage, no file policy) until
+        // AddProviderAssetUploads is called with approved configuration.
+        ProviderAssetRegistration.AddProviderAssetDefaults(services);
+
         return services;
     }
 }
