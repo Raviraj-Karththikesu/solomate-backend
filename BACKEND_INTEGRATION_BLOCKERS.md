@@ -130,6 +130,35 @@ Rules implemented now:
 ### P-10 — Listing schedule and archive (Task 08 routes `PUT .../schedule`, `POST .../archive`)
 **Schedule** needs a `ListingSchedule` entity, which is shared schema and doesn't exist yet. **Archive** is "if permitted" in the spec, and the module owner has deliberately left the listing lifecycle (submission) as `PolicyPending`. Neither is implemented. The lifecycle rules and schema need a decision first.
 
+### P-11 — Swagger JWT security for all modules (`Program.cs`, shared)
+After `builder.Services.AddSwaggerGen(...)` add `builder.Services.AddSoloMateSwaggerSecurity();`. This documents a single `Bearer` JWT scheme, adds a security requirement plus 401 and 403 (with the required role) to every `[Authorize]` operation, and leaves `[AllowAnonymous]` and health endpoints open. Connect Me's existing `ConnectMeBearer` requirement is left in place. This is documentation only; authorization behaviour does not change.
+
+### Consolidated Program.cs activation (every proposal above, for one review)
+Every block stays Development-only and off by default, and each module throws at startup if its required configuration is missing.
+```csharp
+// inside if (jwtEnabled) { ... } after AddJwtSecurityFoundation:
+var authApi = builder.Configuration.GetValue<bool>("Authentication:ApiEnabled");
+if (authApi) builder.Services.AddAuthenticationApiModule(builder.Configuration);                          // P-1
+mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new AuthenticationControllerFeatureProvider(authApi)));
+
+// inside if (tripPlanningEnabled) { ... } after AddTripPlanningModule:
+builder.Services.AddGoogleMapsIntegration(builder.Configuration);                                         // P-7
+
+// inside if (serviceProvidersEnabled) { ... } after AddServiceProviderModule:
+builder.Services.AddProviderAssetUploads(builder.Configuration);                                          // P-9
+
+var helpMe = builder.Configuration.GetValue<bool>("HelpMe:Enabled");                                      // P-5
+if (helpMe) builder.Services.AddHelpMeModule(builder.Configuration, builder.Environment);
+mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new HelpMeControllerFeatureProvider(helpMe)));
+
+var notifications = builder.Configuration.GetValue<bool>("Notifications:ApiEnabled");                     // P-6
+if (notifications) builder.Services.AddNotificationsModule(builder.Configuration, builder.Environment);
+mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new NotificationsControllerFeatureProvider(notifications)));
+
+builder.Services.AddSoloMateSwaggerSecurity();                                                            // P-11
+```
+HelpMe and Notifications must be guarded by `IsDevelopment() && jwtEnabled`, as the existing modules are; the registrations enforce this themselves too.
+
 ### D-NT-01 — Notification preference defaults (Task 07 sections 08A/12: "proposed defaults are ON")
 No `NotificationPreference` row is created at registration today. The module reports a missing row as its effective state (push off, `Version` 0) and never sends push without a saved row, so the displayed state always matches behaviour. Adopting default ON means creating the row at account creation (Authentication/Profile) and needs your decision.
 

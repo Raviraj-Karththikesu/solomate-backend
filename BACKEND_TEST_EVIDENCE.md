@@ -215,3 +215,31 @@ The asset suite uses in-memory fake storage and a fake scanner with synthetic by
   - A multipart upload returns 201 without exposing the storage key.
   - An oversize file returns 413 problem+json, and a GIF returns 415.
   - The media list exposes metadata only. Swagger lists all 3 new route templates, and the existing provider routes are still registered.
+
+## After Work Package 6 (Health readiness and Swagger security), final regression
+
+| Command | Result |
+|---|---|
+| `dotnet run --project tests/SoloMate.Health.Tests` | exit 0, **19 checks, 7/7 scenarios**. DB `SoloMate_Health_Test_c22e011d7e294806a90c20f60bc68df4` |
+| **Real host**: `dotnet Solo_Mate-backend.dll` built from this branch with `Program.cs` unmodified, `ASPNETCORE_ENVIRONMENT=Development`, connection overridden to the isolated health DB, loopback port 5199 | `/api/health` **200** (unchanged shape), `/api/health/live` **200**, `/api/health/ready` **200** Ready (schema Current), `/swagger/v1/swagger.json` **200**, `/api/auth/login` **404** and `/api/v1/help-requests/mine` **404** (gated modules not exposed, as designed). The host exited and the port is free |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| Final regression (one run, all suites) | Admin components 67, Google adapters 28/28, TripPlanning Controller 28/28, Component pass, HomeAdapter 5/5, Auth controller 36/36, Jwt component 61, HelpMe SQL 113/113, Notifications SQL 74/74, Provider assets 49/49, Health 19/19: **all exit 0** |
+
+Health suite coverage:
+
+- **Liveness:** returns 200 and doesn't touch dependencies.
+- **Legacy contract:** `/api/health` keeps the same fields and status codes.
+- **Readiness and migrations:**
+  - Readiness reports `MigrationsPending` (503) for a catalogue with no migration history, and applies nothing.
+  - With history matching the model, readiness is 200 Ready.
+- **Optional dependency states:**
+  - Routing reports NotConfigured on the Unavailable default and Configured with Google enabled. No key or endpoint is disclosed.
+  - The optional-dependency detail appears in Development only; outside Development only status and core checks are returned.
+- **Unreachable database:** liveness stays 200, readiness returns 503 and legacy returns 503. No connection details or exception text appear in any response.
+- **Swagger:**
+  - The Bearer JWT scheme is documented.
+  - Health and `[AllowAnonymous]` auth endpoints stay open, while logout and role-protected operations document Bearer plus 401 and 403 (with the role).
+
+**RUNTIME_VERIFIED** applies only to the health endpoints and Swagger on the real host. Module APIs remain TEST_VERIFIED in-process until the `Program.cs` activation proposals are approved.
+
+**Not executed (environment), unchanged:** Jwt SQL suite (its fixed catalogue already exists), TripPlanning SQL suites and the Connect Me runtime harness (their catalogues are absent), Admin Release 08 suites (`SOLOMATE_ADMIN_APPROVED_SERVER`), live Google, FCM and email (no credentials).
