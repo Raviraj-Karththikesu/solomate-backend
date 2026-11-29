@@ -1,0 +1,61 @@
+# SoloMate Backend Completion — Master Plan
+
+| Item | Value |
+|---|---|
+| Workspace | `C:\Users\RAVI\Documents\SoloMate-Backend-Completion` (fresh clone, 2026-11-29) |
+| Remote | `https://github.com/Raviraj-Karththikesu/solomate-backend.git` |
+| Verified `origin/develop` | `908a7c224bd947b5fcdc94ee0b27d6bda313ed15` (Merge PR #25, 2026-11-27 18:11 +0530) |
+| Historical audit SHA | `4a6f181` — **superseded**; two trip-planning commits landed after it (`5893166`, `c93b258`) |
+| Local branch | `feat/backend-completion` (from `908a7c2`; not pushed) |
+| Toolchain | .NET SDK 10.0.401 targeting net8.0; LocalDB 17.0.4025.3; dotnet-ef 8.0.30 |
+
+The original workspace `Desktop\Solomate app backend\SoloMate-Git` (branch
+`feat/raviraj-administration-integration`, uncommitted `Program.cs`) was **not modified**.
+
+## Architectural facts that shape the plan
+
+1. **Every module controller is `[NonController]`** and is registered only by a
+   module feature provider behind a Development-only flag (`TripPlanning:Enabled`,
+   `ConnectMe:Enabled`, `Administration:Enabled`, `ServiceProviders:Enabled`,
+   `HomeProfileSettingsDemo:Enabled`). Only `HealthController` is always on.
+   An unmodified host therefore exposes 1 of 97 operations. That is intentional.
+2. Activating any module requires `Program.cs` changes plus approved
+   database guards. That is Project Lead territory.
+3. The EF model matches the 8 migrations (`dotnet ef migrations
+   has-pending-model-changes` reports no changes). All HelpMe and Notification
+   tables already exist in the shared model. **No new migration is required
+   for the work planned below.**
+
+## Work sequence
+
+| # | Work package | Ownership | Status |
+|---|---|---|---|
+| 0 | Baseline verification, inventory, records | — | DONE |
+| 1 | Authentication REST controller wired to the existing `IAuthService`; fail-closed module registration; tests | Auth module | DONE (TEST_VERIFIED); host wiring awaits approval (P-1) |
+| 2 | HelpMe repositories → services → REST controllers over the existing contracts and policies | HelpMe module | NEXT |
+| 3 | Notifications: repositories, services, REST API, outbox delivery worker | Notifications module | PENDING (worker host registration needs P-1-style approval) |
+| 4 | Google Maps provider adapters (Places New, Routes) behind `IRoutingService` and an attraction-place abstraction; fail-closed without credentials | Trip Planning | PENDING; credentials/billing BLOCKED (B-4) |
+| 5 | Service Provider document and media endpoints over the existing services | Service Provider | PENDING |
+| 6 | Health readiness: DB and dependency checks, Swagger JWT security definition for every module | Infrastructure | PENDING; Program.cs-touching parts need approval |
+| 7 | Resolve the `ProfileController` duplicate (unregistered; superseded by `/api/v1/me/profile/details`) | Home/Profile | PROPOSAL (P-3) |
+| 8 | Combined Development host activation and end-to-end runtime/Swagger verification on an approved isolated DB | Project Lead | BLOCKED on P-1, B-1 |
+
+Each package follows the same loop: reuse existing contracts, implement, add a
+targeted test harness, build, re-run the regression set, then update the
+records.
+
+## Regression set (run after every package)
+
+```
+dotnet restore Solo_Mate-backend.slnx
+dotnet build   Solo_Mate-backend.slnx
+dotnet run --project tests/SoloMate.Jwt.ComponentTests
+dotnet run --project tests/SoloMate.TripPlanning.ControllerTests
+dotnet run --project tests/SoloMate.TripPlanning.ComponentTests
+dotnet run --project tests/SoloMate.TripPlanning.HomeAdapterTests
+dotnet run --project tests/SoloMate.Administration.Tests -- --account-components
+dotnet run --project tests/SoloMate.Authentication.ControllerTests
+```
+
+SQL suites run only against their dedicated approved catalogues. See
+`BACKEND_INTEGRATION_BLOCKERS.md`.
