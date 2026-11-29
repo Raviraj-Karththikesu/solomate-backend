@@ -154,7 +154,7 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 
 **The backend is not technically complete per the directive's criteria.** Live execution in the shared host and external services needs the approvals and credentials listed in `BACKEND_INTEGRATION_BLOCKERS.md`. Start with the consolidated `Program.cs` activation snippet.
 
-### Session 1 (continued): live API check — IN PROGRESS (stopped at usage limit)
+### Session 1 (continued): live API check — DONE
 
 **Approved by the Project Lead (2026-11-29):** create isolated databases, apply only the existing 8 migrations to them, and wire the consolidated `Program.cs` activation (off by default).
 
@@ -167,15 +167,28 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
   - `SoloMateDb_ProfileIntegration_e31526b_Recovery`: Home/Profile (name hardcoded by its guard).
 - The existing Connect Me runtime harness was started in Release against its approved database. Its result was not collected before the stop.
 
-**Remaining:**
-1. Write `tests/SoloMate.LiveCheck`. For each profile it should:
-   - Seed synthetic accounts with `PasswordHasherService`, plus catalogue, report and provider rows.
-   - Start the real host built from this branch, with environment-only secrets: `Jwt__SigningKey`, the OTP key, the blocklist file, and guard identities from `SERVERPROPERTY('ServerName')` and `database_guid`.
-   - Log in through `/api/auth/login`.
-   - Call every operation in that host's `/swagger/v1/swagger.json` and assert the expected status codes, then report Swagger coverage across all 4 hosts against the 135-operation inventory.
-2. Known expected outcomes:
-   - `register`, `resend-otp` and `forgot-password` return 503 (no email provider). `google` returns 503.
-   - Trip create, update and route estimate return the route-unavailable response, because routing is Unavailable with no Google key.
-   - Trip delete returns 409 (`DeletableStatuses` is empty). Provider listing submit returns 409 PolicyPending.
-   - Provider uploads return 503 (no storage). Emergency contacts return 503.
-3. Re-run the Connect Me harness: `dotnet run --project tests/SoloMate.ConnectMe.RuntimeTests -c Release --no-build`, with `SOLOMATE_TEST_BACKEND_ROOT` set to the repository root and `SOLOMATE_TEST_DOTNET` to `dotnet.exe`.
+**Completed (follow-up session, 2026-11-29):**
+1. **`tests/SoloMate.LiveCheck` written and passing:** run `1129121719e055`, 348/348 checks, exit 0.
+   - It covers the 4 real hosts (`dotnet bin/Release/net8.0/Solo_Mate-backend.dll`, Development, loopback). Each host's Swagger operations were all called with their expected status: Core 75/75, ConnectMe 46/46, ServiceProvider 30/30, HomeProfile 44/44.
+   - Inventory coverage: 134 of 135 live-called. `GET /api/v1/me/profile` cannot be live-called because `ProfileController` is unregistered (P-3).
+   - Every host stopped and its port was confirmed free.
+2. **Expected outcomes confirmed, with corrections to the list above:**
+   - All 7 OTP/recovery/Google auth endpoints return 503 *before* any write. The public `AuthService` entry points are stubbed `OperationUnavailable`, so no challenge is committed.
+   - The three Trip Planning stop edits also return 503 (routing).
+   - Trip cancel returns 409 (`Cancel => false`).
+   - Provider **profile** submit returns 409 PolicyPending, like listing submit.
+   - Provider media delete returns 503 (no storage).
+   - A helper withdrawal closes the help request as CANCELLED.
+3. **Connect Me harness re-run in Release:** 343/343, host stopped, fixtures cleaned.
+4. **Full regression re-run:** all 11 suites exit 0; build 0 warnings.
+5. **Records updated with the LIVE_EXECUTION evidence:** `BACKEND_TEST_EVIDENCE.md`, `BACKEND_MODULE_STATUS.md` and `BACKEND_API_INVENTORY.csv` (the Verification column per operation; stale "host wiring PENDING" registration notes replaced).
+
+No backend defect was found, so no module source, guard, migration or `SoloMateDb` was touched.
+
+**Run it again:** build `tests/SoloMate.LiveCheck -c Release`, then `dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build`.
+- Optional `--profile <Core|ConnectMe|ServiceProvider|HomeProfile>` runs one profile.
+- Optional `--results <csv>` writes per-call results.
+- Override the paths with `SOLOMATE_TEST_BACKEND_ROOT`, `SOLOMATE_TEST_DOTNET` or `SOLOMATE_LIVECHECK_BACKEND_DLL`.
+- Each run seeds new synthetic rows with run-unique names into the 4 isolated catalogues and never deletes or migrates anything.
+
+**Still open (approvals and credentials):** B-2 email, P-2 password and rate-limit policy, B-5 Google sign-in, B-4 Google Maps key, B-6 storage/scanner, B-7 emergency directory, B-9 FCM, P-3 `ProfileController`, D-HM-01 categories, and the Trip cancel/delete and provider submission policies.

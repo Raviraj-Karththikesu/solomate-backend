@@ -243,3 +243,106 @@ Health suite coverage:
 **RUNTIME_VERIFIED** applies only to the health endpoints and Swagger on the real host. Module APIs remain TEST_VERIFIED in-process until the `Program.cs` activation proposals are approved.
 
 **Not executed (environment), unchanged:** Jwt SQL suite (its fixed catalogue already exists), TripPlanning SQL suites and the Connect Me runtime harness (their catalogues are absent), Admin Release 08 suites (`SOLOMATE_ADMIN_APPROVED_SERVER`), live Google, FCM and email (no credentials).
+
+## Live API check — real host, 4 isolated catalogues (LIVE_EXECUTION)
+
+**Runner:** `tests/SoloMate.LiveCheck` (new console project).
+- Target: net8.0, using the `Microsoft.AspNetCore.App` framework reference.
+- References: `../../Solo_Mate-backend.csproj`. No NuGet packages.
+- Not added to the shared `.slnx`, following the `tests/*` convention.
+
+It starts the build output `bin/Release/net8.0/Solo_Mate-backend.dll` as a child process with `ASPNETCORE_ENVIRONMENT=Development` on a free loopback port, once for each profile.
+
+**Guard identities:** read at run time with `SERVERPROPERTY('ServerName')` and `sys.database_recovery_status.database_guid`. No guard was modified.
+
+**Secrets:** generated per run, passed only in the child process's environment, never printed. Output was scanned for JWTs and none were found. They are:
+- `Jwt__SigningKey` (64 random bytes)
+- `Jwt__Issuer` and `Jwt__Audience`
+- `Authentication__Otp__SecretKeyBase64`
+- a temp blocklist file, deleted afterwards
+- 40 rate-limit rules (every operation × dimension, generous limits)
+
+**Seed data:** synthetic rows written with `AppDbContext`:
+- users hashed with `PasswordHasherService`
+- preferences, Connect Me profiles and discovery rows
+- HelpMe skills and availability
+- a Trip Planning district, locations, attractions, interests and seeded trips
+- reports and provider profiles/listings/media
+
+**Tokens:** issued by real `POST /api/auth/login` calls.
+
+Each host's `/swagger/v1/swagger.json` was fetched, and every listed operation had to be called with its expected status.
+
+| Command | Result |
+|---|---|
+| `dotnet build tests/SoloMate.LiveCheck -c Release` | 0 warnings, 0 errors |
+| `SOLOMATE_TEST_DOTNET="C:/Program Files/dotnet/dotnet.exe" dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build` (run `1129121719e055`) | exit 0, **LIVE CHECK PASSED, 348/348 checks** |
+
+| Profile | Catalogue (8 migrations, 56 tables, verified) | Modules enabled | Host PID / port | Swagger ops | Live-called | Port released |
+|---|---|---|---|---|---|---|
+| Core | `SoloMate_LiveCheck_Core_20261129` | Jwt, Auth API, Trip Planning, Administration (approved slug + report origin), HelpMe (synthetic categories/urgencies), Notifications API + worker + HelpMe producer | 72548 / 49780 | 75 | 75 | yes |
+| ConnectMe | `SoloMate_Prasanna_ConnectMe_Release08` | Jwt, Auth API, Connect Me (cursor key), Notifications API + worker + Connect Me producer | 62552 / 49783 | 46 | 46 | yes |
+| ServiceProvider | `SoloMate_Vimaltan_ServiceProvider_Release08` | Jwt, Auth API, Service Providers (approved DB identity, synthetic upload policy, no storage) | 13012 / 49785 | 30 | 30 | yes |
+| HomeProfile | `SoloMateDb_ProfileIntegration_e31526b_Recovery` | Jwt, Auth API, Home/Profile demo, Trip Planning (Home upcoming-trips adapter) | 9320 / 49787 | 44 | 44 | yes |
+
+**Coverage against `BACKEND_API_INVENTORY.csv`:**
+- 135 inventory operations; 134 distinct Swagger operations across the 4 hosts. All 134 were live-called with their expected status, and no Swagger operation is missing from the inventory.
+- **Not live-callable (1):** `GET /api/v1/me/profile`. `ProfileController` is not registered by any feature provider (P-3) and is superseded by `/api/v1/me/profile/details`.
+
+**Also verified:**
+- Anonymous requests get 401 and the wrong role gets 403 on a sample endpoint of every protected module.
+- A refresh token is rejected after logout.
+- The Swagger Bearer scheme is present on every host.
+- Readiness exposes no connection details.
+
+**Documented fail-closed outcomes (asserted, not failures):**
+- **Auth:** `register`, `resend-otp`, `verify-email`, `forgot-password`, `verify-recovery-otp`, `reset-password` and `google` return **503 `OperationUnavailable`**. The public entry points of the existing (unchanged) `AuthService` are stubbed. **Correction to the earlier handover note:** register and forgot-password do *not* commit a challenge. The run verified that no account and no `VerificationChallenge` row was created. A malformed OTP code returns 400 at model validation.
+- **Trip Planning:**
+  - `POST /trips`, `PUT /trips/{id}`, `POST /trips/route-estimates` and the three stop edits return **503**: routing is Unavailable because there is no Google key.
+  - `POST /trips/{id}/cancel` returns **409**, because `TripLifecycleService` has `Cancel => false` pending approval.
+  - `DELETE /trips/{id}` returns **409**, because `DeletableStatuses` is empty.
+  - Start (Saved → InProgress) and complete returned 200 on seeded trips.
+- **Service Provider:**
+  - `POST /provider/me/submit` and `POST /provider/listings/{id}/submit` return **409** PolicyPending (owner policy).
+  - Document upload, media upload and media delete return **503** (no storage registered).
+- **HelpMe:** `GET /api/v1/emergency-contacts` returns **503** (no verified directory, B-7). A helper withdrawal (204) closes the request as CANCELLED, so a second cancel correctly returns 409.
+
+**Live module behaviour observed:**
+- **HelpMe:** round-1 matching offered both seeded helpers. The worker turned the HelpMe outbox events into inbox notifications within seconds. The full offer → assignment → arrival → completion → feedback lifecycle ran.
+- **Connect Me:** a connection request produced the buddy's inbox notification.
+- **Home:** the Home dashboard returned the Trip Planning upcoming trip through `HomeUpcomingTripsSourceAdapter`.
+- **Administration:** the audit history recorded the administrator actions.
+
+**Real backend defects found:** none, so no module source was changed for the live check.
+
+## Connect Me runtime harness (re-run, Release)
+
+| Command | Result |
+|---|---|
+| `dotnet build Solo_Mate-backend.csproj -c Release` | 0 warnings, 0 errors |
+| `dotnet build tests/SoloMate.ConnectMe.RuntimeTests -c Release` | succeeded |
+| `SOLOMATE_TEST_BACKEND_ROOT=<repo> SOLOMATE_TEST_DOTNET="C:/Program Files/dotnet/dotnet.exe" dotnet run --project tests/SoloMate.ConnectMe.RuntimeTests -c Release --no-build` | exit 0, **343/343** (HTTP and SignalR against the original backend process on port 5093, `SoloMate_Prasanna_ConnectMe_Release08`). "Original backend test host: STOPPED", "Synthetic fixture cleanup: VERIFIED" |
+
+## Final regression after the live check
+
+| Command | Result |
+|---|---|
+| `dotnet restore Solo_Mate-backend.slnx` | exit 0 |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| Jwt component | exit 0, 61 |
+| TripPlanning Controller / Component / HomeAdapter | exit 0; 28/28, Failed 0, 5/5 |
+| Administration `--account-components` | exit 0, 67 |
+| Authentication controller | exit 0, 36/36 |
+| HelpMe SQL | exit 0, 113/113 (new DB `SoloMate_HelpMe_Test_475bc97e68fb4639b2b0d5befea2193a`) |
+| Notifications SQL | exit 0, 74/74 (`SoloMate_Notifications_Test_5b0441e9b8c24c6289bd9bf272d0fb66`) |
+| Google Maps adapters | exit 0, 28/28 (offline) |
+| Service Provider assets | exit 0, 49/49 (`SoloMate_ProviderAssets_Test_407d18606c4f4119944966d2993ae3c2`) |
+| Health | exit 0, 19 checks, 7/7 (`SoloMate_Health_Test_c64f5a8470a0446b95fa9a271da80de3`) |
+
+**Still not executed (environment, unchanged):**
+- the Jwt SQL suite (its fixed catalogue already exists)
+- the TripPlanning SQL suites (their catalogue is absent)
+- the Admin Release 08 suites (`SOLOMATE_ADMIN_APPROVED_SERVER`)
+- live Google, FCM, email and object storage (no credentials or approved providers)
+
+`SoloMateDb` was not touched, and no migration file was created or changed.
