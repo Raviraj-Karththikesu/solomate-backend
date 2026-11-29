@@ -17,4 +17,36 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 
 **Not changed:** `Program.cs`, `AppDbContext`, migrations, shared entities, JWT policy, NuGet packages.
 
-**Next:** Work Package 2, HelpMe repositories, services and controllers over the existing contracts. Then Notifications, Google adapters and provider document/media endpoints.
+**Next (at that point):** Work Package 2, HelpMe.
+
+### Session 1 (continued): Work Package 2, HelpMe
+
+**Inputs:** the requirement documents the Project Lead supplied (`solomate document.zip`, 14 PDFs). The routes, rules and acceptance tests come from `SoloMate_Task03_HelpMe_Final.pdf` and `..._v1.2_Helping_Mode_Full_Revised.pdf`. The PDFs were extracted to a scratch folder and are not committed.
+
+**New source (module-owned; no shared file, migration or package touched):**
+- Interfaces:
+  - `Interfaces/Repositories/HelpMe/IHelpMeLifecycleRepository.cs`
+  - `Interfaces/Repositories/HelpMe/IHelpIdempotencyRepository.cs`
+  - `Interfaces/Services/HelpMe/IHelpMeSupplementalServices.cs`
+- Repositories:
+  - `Repositories/HelpMe/HelpMeContractRepositories.cs`: the 9 existing contracts, plus the fail-closed emergency directory.
+  - `Repositories/HelpMe/HelpMeLifecycleRepository.cs`: the lifecycle and idempotency repositories and the serializable unit of work.
+- Services, all under `Services/HelpMe/`:
+  - `Contracts/HelpMeVersion.cs`
+  - `Application/HelpMeApplicationCore.cs`: options, problem codes, fingerprints and the idempotent runner.
+  - `Application/HelpMeNotificationOutbox.cs`
+  - `Application/HelpMeResponseMapper.cs`
+  - `Application/HelpRequestServices.cs`
+  - `Application/HelpAssistanceServices.cs`: offers, assignments, cancellation and feedback.
+  - `Application/HelpHelperServices.cs`: discovery, helping mode, skills, directory, matching coordinator and worker.
+  - `Application/HelpMeServiceRegistration.cs`
+- DTOs and controller:
+  - `DTOs/HelpMe/HelpMeSupplementalDtos.cs`
+  - `Controllers/HelpMe/HelpMeController.cs`: 23 operations, the problem filter and the feature provider.
+- Tests and tooling:
+  - `tests/SoloMate.HelpMe.SqlTests/` (Program, Fixture, HttpSuite)
+  - `tools/Generate-BackendApiInventory.ps1`
+
+**Not changed:** `Program.cs`, `AppDbContext`, entity configurations, migrations, the existing HelpMe and Notification policies and contracts, and NuGet packages.
+
+**Next:** Work Package 3, Notifications (preferences, device registration, in-app inbox API, and an outbox delivery worker that consumes the rows HelpMe and Connect Me now stage). Consult `SoloMate_Task07_Prasanna_Android_Permissions_Notifications_v1.3`.

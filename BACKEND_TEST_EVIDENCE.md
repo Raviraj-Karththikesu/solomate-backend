@@ -53,3 +53,55 @@ The new 36-check harness covers:
 | `SoloMate.TripPlanning.SqlServerTests` / `SqlWriteTests` / `ConcurrentSqlTests` | Catalogue `SoloMate_TripPlanning_Release08_Test` is absent |
 | `SoloMate.ConnectMe.RuntimeTests` | Catalogue `SoloMate_Prasanna_ConnectMe_Release08` is absent |
 | Administration `--release08-*` | `SOLOMATE_ADMIN_APPROVED_SERVER` not supplied |
+
+## After Work Package 2 (HelpMe)
+
+| Command | Result |
+|---|---|
+| `dotnet run --project tests/SoloMate.HelpMe.SqlTests` (run 1) | exit 0, **113 checks, 11/11 scenarios**. DB `SoloMate_HelpMe_Test_5d8ec97c0e68473ca2538ac7901fcf8d` |
+| `dotnet run --project tests/SoloMate.HelpMe.SqlTests` (run 2, stability) | exit 0, **113 checks, 11/11 scenarios**. DB `SoloMate_HelpMe_Test_583fee9a6e424eab88bbccef855af5e3` |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| Auth controller / Jwt component / TripPlanning x3 / Admin components | 36/36, 61, 28/28, pass, 5/5, 67: all unchanged from baseline |
+
+Each HelpMe run creates a new uniquely named LocalDB catalogue from the
+approved EF model (`CreateTablesAsync`, which applies no migrations), seeds
+synthetic accounts only, and leaves the catalogue in place.
+
+Coverage maps to the Task 03 acceptance tests:
+
+- **Configuration:** module registration fails closed when categories are missing, a category is lowercase, or the JWT runtime is off.
+- **HT-01:** a valid create reaches WAITING_ACCEPTANCE in round 1. Rejected cases: an unapproved category, a description under 10 characters, an unknown account, and a non-traveler role. The response never carries coordinates.
+- **HT-02:** out-of-radius, blocked, restricted, stale-location, helping-mode-off, wrong-category and self helpers are excluded. An offer push is queued only for push-consented helpers. Discovery returns the real eligible count as rounded straight-line distances.
+- **Idempotency:** an identical retry replays the result with no second row. The same key with a different payload returns 409. A second active request returns 409. A rolled-back operation leaves no idempotency record.
+- **HT-03:** two parallel accepts produce exactly one 200 and one 409, one assignment row, the losing offer WITHDRAWN, and one assignment notification.
+- **HT-05 and HT-07:**
+  - A stale version returns 409, and a non-recipient gets 404.
+  - Only the assigned helper can set ON_THE_WAY, then ARRIVED. Skipping a step returns 409, and an early completion returns 409.
+  - Only the requester can complete. A retry with the same key replays; a new key returns 409.
+  - Feedback rejects 6 stars and 201-character comments, the helper cannot rate, and feedback is accepted only once.
+- **HT-06:** only the requester can cancel. Cancelling sets CancelledAt, stops location sharing, withdraws offers, records the reason in history, and queues notifications (queued, not delivered). A terminal request cannot be cancelled again. Request Again gets a new id.
+- **Helper withdrawal:** the requester cannot withdraw. A withdrawal cancels both the request and the assignment without automatic reassignment and queues the requester notification.
+- **HT-11 and HT-14:**
+  - Turning Helping Mode OFF withdraws pending offers; a stale version returns 409.
+  - A helper cannot become available while the mode is OFF, and the mode needs initialized preferences.
+  - Turning it ON and sending a heartbeat makes the helper usable.
+  - Skills are replaced as a set, and an unapproved skill is rejected.
+- **HT-04:**
+  - Round 1 at 2 km, round 2 at 5 km, then round 3 at 10 km offers the far helper.
+  - An unanswered offer becomes EXPIRED and the request UNFULFILLED, and a late accept is rejected.
+  - The 5-minute deadline marks a request EXPIRED and stops location sharing.
+  - One worker cycle runs.
+- **Emergency directory:** returns 503 with no invented numbers; an invalid country returns 400.
+- **HTTP** (loopback Kestrel, real module and database, random signing key):
+  - Anonymous calls return 401, and the SERVICE_PROVIDER role returns 403.
+  - Categories are served from configuration.
+  - Invalid input returns 400 problem+json with field codes; create returns 201 with Location; a second active request returns 409.
+  - A forged TRAVELER role on a provider account is rejected by the database actor check.
+  - The events feed returns 200, cancel returns 200, an unknown status returns 400, and the emergency directory returns 503.
+  - Swagger lists all 20 HelpMe route templates.
+
+**Defects found and fixed by these tests:**
+1. The assignment read-model query was not translatable by EF: it filtered after projecting into a record.
+2. The request transition rejected the approved cancellation path from ACCEPTED, ON_THE_WAY and ARRIVED.
+3. History rows written in the same instant had no defined order. A tiebreak on `NewRequestStatus` fixes this, because request statuses only move forward.
+4. A notification contract conflict (C-1) blocked every offer. It is bridged in the outbox adapter.
