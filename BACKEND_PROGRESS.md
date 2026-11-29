@@ -192,3 +192,19 @@ No backend defect was found, so no module source, guard, migration or `SoloMateD
 - Each run seeds new synthetic rows with run-unique names into the 4 isolated catalogues and never deletes or migrates anything.
 
 **Still open (approvals and credentials):** B-2 email, P-2 password and rate-limit policy, B-5 Google sign-in, B-4 Google Maps key, B-6 storage/scanner, B-7 emergency directory, B-9 FCM, P-3 `ProfileController`, D-HM-01 categories, and the Trip cancel/delete and provider submission policies.
+
+### Merge and final integration pass (2026-11-29)
+
+PR #26 merged `feat/backend-completion` into `develop` as `45ebad5`. It contains 9 commits, including the trailing-whitespace fix `e438692` that the Project Lead committed and pushed.
+
+**Done in this pass (uncommitted, awaiting authorization):**
+1. **Gaps classified** against the requirement texts:
+   - Every remaining 503 and 409 is either an external dependency (B-2, B-4, B-5, B-6, B-7, B-9) or a deliberate owner policy (P-14 auth entry points, P-15 trip cancel, P-16 provider submission).
+   - The features with no endpoint (district list, profile photo, discovery preferences, stop update, document delete) exist in the specifications only as unapproved proposals (P-17).
+2. **HelpMe outbox transaction ownership** verified by inspection.
+3. **Live check extended** with a 42-check security scenario. The full run passed 390/390 on 4 real hosts.
+4. **Live OpenAPI exported** to `docs/api/` for the Flutter and Angular teams. The inventory gained DTO and live-status columns.
+5. **`Program.cs` reviewed.** P-1, P-5, P-6, P-7, P-9 and P-11 are already merged. New P-12 (CORS) is compile-verified as a diff but **not applied**. An edit to `Program.cs` was attempted for the compile check, blocked by the tool policy, and nothing was changed. P-13 (production activation) needs decisions first.
+6. **`FINAL_BACKEND_HANDOVER.md` written**, with module status, frontend contracts, the configuration reference, the Google Maps live plan, the definition-of-complete status and the ordered decision list.
+
+**Next:** Project Lead authorization to commit; then B-4 (Google key) per handover section 7; then decisions P-14, P-12, P-13, B-9 and B-6.

@@ -3,10 +3,10 @@
 Evidence date: 2026-11-29. Baseline `908a7c2` plus local branch `feat/backend-completion`.
 Levels: BUILD_VERIFIED · TEST_VERIFIED · RUNTIME_VERIFIED · LIVE_EXECUTION_CONFIRMED · PENDING · BLOCKED.
 
-**Live execution (`tests/SoloMate.LiveCheck`, run `1129121719e055`):**
+**Live execution (`tests/SoloMate.LiveCheck`; latest run `11291259451450`, 390/390 including 42 security checks; earlier run `1129121719e055`, 348/348):**
 - The real host ran as `dotnet bin/Release/net8.0/Solo_Mate-backend.dll` with `ASPNETCORE_ENVIRONMENT=Development`, on a loopback port, once for each of 4 isolated LocalDB catalogues.
 - Real tokens came from `POST /api/auth/login`.
-- Every Swagger operation of every host was called with its expected status: **348/348 checks, 134 of 135 inventory operations**.
+- Every Swagger operation of every host was called with its expected status: **134 of 135 inventory operations**. See `FINAL_BACKEND_HANDOVER.md` for the per-module status in the final taxonomy.
 - The one operation not live-callable is the unregistered `ProfileController` (P-3).
 - External providers (email, Google, FCM, routing, object storage) remain unconfigured. Their endpoints were confirmed to fail closed, which is not the same as live provider execution.
 

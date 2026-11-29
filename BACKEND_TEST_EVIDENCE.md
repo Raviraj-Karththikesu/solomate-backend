@@ -346,3 +346,41 @@ Each host's `/swagger/v1/swagger.json` was fetched, and every listed operation h
 - live Google, FCM, email and object storage (no credentials or approved providers)
 
 `SoloMateDb` was not touched, and no migration file was created or changed.
+
+## Final integration pass (after PR #26 merged as `45ebad5`)
+
+**Baseline verified:**
+- `HEAD` = `origin/feat/backend-completion` = `e438692`.
+- All 9 branch commits are ancestors of `origin/develop` `45ebad5`, and the content is identical.
+- The working tree was clean.
+
+| Command | Result |
+|---|---|
+| `dotnet build tests/SoloMate.LiveCheck -c Release` (with the new security scenario) | 0 warnings, 0 errors |
+| `dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build -- --profile Core` | exit 0, 180/180 (security scenario passed on the first run; no expectation was tuned) |
+| `dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build -- --results <csv> --swagger-out docs/api` (run `11291259451450`) | exit 0, **LIVE CHECK PASSED, 390/390**. Core 75/75, ConnectMe 46/46, ServiceProvider 30/30, HomeProfile 44/44 Swagger operations; 134/135 inventory operations (P-3 not registered); 4/4 ports released; no JWT in the output |
+| Scratch export of `e438692` with the P-12 CORS diff, `dotnet build Solo_Mate-backend.csproj` | 0 warnings, 0 errors (compile check only; the working `Program.cs` was not changed) |
+
+**Security scenario (42 checks, Core host):**
+- **Control:** a forged token with the real key and correct claims is accepted (200).
+- **Rejected tokens (401):**
+  - a malformed token
+  - a token signed with another key
+  - an expired token (issued 20 minutes ago, 10-minute lifetime)
+  - a 24-hour lifetime, above the 15-minute policy
+  - a `SYSTEM_ADMINISTRATOR` role claim on a traveler, against `/admin/users`
+  - a revoked session's unexpired access token (Trip Planning and HelpMe)
+  - a deactivated account's token and its new login
+  - a live administrator restriction: the user's token and new login
+- **Ownership:** another traveler's trip read and start return 404.
+- **Concurrency:** a stale trip `rowVersion` returns 409 and the trip stays `Saved`; a stale HelpMe version returns 409.
+- **Validation:** a HelpMe invalid category returns 400 `application/problem+json` with `INVALID_CATEGORY`; `pageSize=500` returns 400.
+- **Rollback:** a second active help request returns 409 `ACTIVE_REQUEST_EXISTS`, and the request, outbox and history row counts are unchanged.
+
+**Code inspection (no change):**
+- HelpMe outbox rows are staged on the owner's `DbContext` (`StageOutboxEvent`).
+- `HelpMeUnitOfWork` is the single Serializable transaction owner. It refuses nested transactions and retries, and clears tracked changes on rollback.
+
+**Exports:** `docs/api/{Core,ConnectMe,ServiceProvider,HomeProfile}.swagger.json` were scanned and contain no loopback addresses, catalogue names or credentials.
+
+**Inventory:** the `RequestDto` and `ResponseDto` columns come from the live OpenAPI documents (85 operations with a request body or query; 80 with a typed 200/201 response; the rest are untyped `IActionResult` or 204). `LiveStatuses` comes from run `11291259451450`.

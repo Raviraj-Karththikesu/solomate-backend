@@ -16,6 +16,9 @@ internal sealed class Ctx(LiveApi api, Seeder seed, LiveProfile profile)
     public TripCatalogue? Catalogue { get; set; }
     public Account? NotificationRecipient { get; set; }
 
+    /// <summary>The per-run signing material, held only in memory, used to forge negative-test tokens.</summary>
+    public (string Issuer, string Audience, byte[] Key) Jwt { get; set; }
+
     /// <summary>Real token issuance through POST /api/auth/login.</summary>
     public async Task<Account> LoginAsync(Account account)
     {
@@ -431,6 +434,124 @@ internal static class Scenarios
         await a.CallAt("unblock", "DELETE", root + "/blocks/{travelerId}", [fifth.Id], t, null, 204);
         await a.CallAt("disconnect", "POST", root + "/connections/{connectionId}/disconnect", [connectionThird], t, null, 204);
         return buddy; // received a connection request -> notification recipient
+    }
+
+    // ------------------------------------------------------------------ Security negatives (Core host)
+    public static async Task SecurityAsync(Ctx c)
+    {
+        var a = c.Api;
+        var cat = c.Catalogue ??= await c.Seed.TripCatalogueAsync();
+        var owner = await c.UserAsync("sec-owner");
+        var other = await c.UserAsync("sec-other");
+        var admin = await c.UserAsync("sec-admin", UserRole.SystemAdministrator);
+        var trip = await c.Seed.TripAsync(owner.Id, cat, 6);
+        const string trips = "/api/v1/trips";
+
+        string Forge(Account who, string role, DateTimeOffset issued, TimeSpan lifetime, byte[]? key = null)
+        {
+            var real = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(who.AccessToken);
+            var signing = new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(key ?? c.Jwt.Key),
+                Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256);
+            return new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }
+                .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
+                {
+                    Issuer = c.Jwt.Issuer, Audience = c.Jwt.Audience, IssuedAt = issued.UtcDateTime,
+                    NotBefore = issued.UtcDateTime, Expires = issued.Add(lifetime).UtcDateTime, SigningCredentials = signing,
+                    Claims = new Dictionary<string, object>
+                    {
+                        ["sub"] = who.Id.ToString("D"), ["role"] = role, ["sid"] = real.GetClaim("sid").Value,
+                        ["jti"] = Guid.NewGuid().ToString("D")
+                    }
+                });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        await a.Call("forged token with the real key is accepted (control)", "GET", trips,
+            Forge(owner, "TRAVELER", now.AddSeconds(-5), TimeSpan.FromMinutes(10)), null, 200);
+        await a.Call("malformed bearer token", "GET", trips, "not-a-jwt", null, 401);
+        await a.Call("token signed with another key", "GET", trips,
+            Forge(owner, "TRAVELER", now.AddSeconds(-5), TimeSpan.FromMinutes(10), System.Security.Cryptography.RandomNumberGenerator.GetBytes(64)), null, 401);
+        await a.Call("expired token", "GET", trips, Forge(owner, "TRAVELER", now.AddMinutes(-20), TimeSpan.FromMinutes(10)), null, 401);
+        await a.Call("token lifetime above policy (24 h)", "GET", trips, Forge(owner, "TRAVELER", now.AddSeconds(-5), TimeSpan.FromHours(24)), null, 401);
+        await a.Call("role claim escalated to administrator", "GET", "/api/v1/admin/users",
+            Forge(owner, "SYSTEM_ADMINISTRATOR", now.AddSeconds(-5), TimeSpan.FromMinutes(10)), null, 401);
+
+        // Revoked session: the unexpired access token of a logged-out session is refused everywhere.
+        var leaving = await c.UserAsync("sec-logout");
+        await a.Call("logout", "POST", "/api/auth/logout", leaving.AccessToken, new { refreshToken = leaving.RefreshToken }, 204);
+        await a.Call("access token of revoked session (trips)", "GET", trips, leaving.AccessToken, null, 401);
+        await a.Call("access token of revoked session (help)", "GET", "/api/v1/help-requests/mine", leaving.AccessToken, null, 401);
+
+        // Deactivated account: existing token and new login are both refused.
+        var inactive = await c.UserAsync("sec-inactive");
+        await c.Seed.QueryAsync(async db =>
+        {
+            var u = await db.Users.SingleAsync(x => x.UserId == inactive.Id);
+            u.IsActive = false;
+            return await db.SaveChangesAsync();
+        });
+        await a.Call("token of deactivated account", "GET", trips, inactive.AccessToken, null, 401);
+        await a.Call("login of deactivated account", "POST", "/api/auth/login", null,
+            new { email = inactive.Email, password = inactive.Password }, 401);
+
+        // Account restriction applied live by an administrator.
+        var restricted = await c.UserAsync("sec-restricted");
+        var detail = await a.CallAt("user detail", "GET", "/api/v1/admin/users/{userId}", [restricted.Id], admin.AccessToken, null, 200);
+        await a.CallAt("restrict account", "PATCH", "/api/v1/admin/users/{userId}/status", [restricted.Id], admin.AccessToken,
+            new { targetStatus = "Restricted", reason = "LiveCheck security restriction", expectedVersion = detail.Str("version") }, 200);
+        var afterRestriction = await a.Call("restricted account calls HelpMe", "GET", "/api/v1/help-requests/mine", restricted.AccessToken, null, 401, 403);
+        a.Assert(afterRestriction.Status is 401 or 403, $"restricted account refused ({afterRestriction.Status})");
+        await a.Call("restricted account login", "POST", "/api/auth/login", null,
+            new { email = restricted.Email, password = restricted.Password }, 401, 403);
+
+        // Ownership: another traveler cannot read or mutate the owner's resources.
+        await a.CallAt("other traveler reads trip", "GET", trips + "/{tripId}", [trip], other.AccessToken, null, 404);
+        var tripDetail = await a.CallAt("owner reads trip", "GET", trips + "/{tripId}", [trip], owner.AccessToken, null, 200);
+        await a.CallAt("other traveler starts trip", "POST", trips + "/{tripId}/start", [trip], other.AccessToken,
+            new { rowVersion = Convert.FromBase64String(tripDetail.Str("rowVersion")) }, 404);
+
+        // Concurrency: stale row versions are rejected and nothing changes.
+        await a.CallAt("stale trip version", "POST", trips + "/{tripId}/start", [trip], owner.AccessToken,
+            new { rowVersion = new byte[8] }, 409);
+        a.Assert(await c.Seed.QueryAsync(db => db.Trips.Where(t => t.TripId == trip).Select(t => t.Status).SingleAsync()) == "Saved",
+            "stale start left the trip Saved");
+
+        // Validation: problem+json with field errors, nothing persisted.
+        var invalid = await a.Call("invalid HelpMe category", "POST", "/api/v1/help-requests", owner.AccessToken, new
+        {
+            categoryCode = "NOT_APPROVED", urgency = "NORMAL", details = "LiveCheck invalid category request.",
+            latitude = Lat, longitude = Lon, locationCapturedAt = DateTimeOffset.UtcNow.AddSeconds(-2),
+            locationSharingConsent = true, idempotencyKey = c.Key("invalid")
+        }, 400);
+        a.Assert(invalid.ContentType == "application/problem+json" && invalid.Body.Contains("INVALID_CATEGORY"),
+            "validation failure is problem+json with a field code");
+        await a.CallAt("page size above limit", "GET", trips, ["page=1&pageSize=500"], owner.AccessToken, null, 400);
+
+        // Rollback and outbox consistency: a rejected second active request writes nothing.
+        var first = await a.Call("create help request", "POST", "/api/v1/help-requests", owner.AccessToken, new
+        {
+            categoryCode = "LANGUAGE", urgency = "NORMAL", details = "LiveCheck rollback probe request.",
+            latitude = Lat, longitude = Lon, locationCapturedAt = DateTimeOffset.UtcNow.AddSeconds(-2),
+            locationSharingConsent = true, idempotencyKey = c.Key("first")
+        }, 201);
+        async Task<(int Requests, int Outbox, int History)> Counts() => await c.Seed.QueryAsync(async db => (
+            await db.HelpRequests.CountAsync(r => r.RequesterUserId == owner.Id),
+            await db.OutboxEvents.CountAsync(e => e.ActorUserId == owner.Id),
+            await db.HelpStatusHistories.CountAsync(h => h.ActorUserId == owner.Id)));
+        var before = await Counts();
+        var second = await a.Call("second active request rejected", "POST", "/api/v1/help-requests", owner.AccessToken, new
+        {
+            categoryCode = "LANGUAGE", urgency = "NORMAL", details = "LiveCheck second request must roll back.",
+            latitude = Lat, longitude = Lon, locationCapturedAt = DateTimeOffset.UtcNow.AddSeconds(-2),
+            locationSharingConsent = true, idempotencyKey = c.Key("second")
+        }, 409);
+        a.Assert(second.Body.Contains("ACTIVE_REQUEST_EXISTS"), "conflict code ACTIVE_REQUEST_EXISTS");
+        a.Assert(await Counts() == before, "rejected request rolled back: no request, outbox or history rows added");
+        await a.CallAt("cancel probe request", "POST", "/api/v1/help-requests/{requestId}/cancel", [first.Id("requestId")], owner.AccessToken,
+            new { reason = "LiveCheck cleanup", expectedVersion = first.Str("version"), idempotencyKey = c.Key("cleanup") }, 200);
+        await a.CallAt("stale help-request version", "POST", "/api/v1/help-requests/{requestId}/cancel", [first.Id("requestId")], owner.AccessToken,
+            new { reason = "LiveCheck stale", expectedVersion = first.Str("version"), idempotencyKey = c.Key("stale") }, 409);
     }
 
     // ------------------------------------------------------------------ Service Provider

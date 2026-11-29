@@ -37,8 +37,10 @@ The original workspace `Desktop\Solomate app backend\SoloMate-Git` (branch
 | 4 | Google Maps provider adapters (Places New, Routes) behind `IRoutingService` and an attraction-place abstraction; fail-closed without credentials | Trip Planning | DONE (TEST_VERIFIED offline, 28/28); live calls BLOCKED on key and billing (B-4); wiring P-7; place-id schema P-8 |
 | 5 | Service Provider document and media endpoints over the existing services | Service Provider | DONE (TEST_VERIFIED, 49/49 SQL ×2); uploads fail closed until policy and storage are approved (P-9, B-6); schedule and archive need decisions (P-10) |
 | 6 | Health readiness: DB and dependency checks, Swagger JWT security definition for every module | Infrastructure | DONE (19/19; real-host RUNTIME_VERIFIED for health); Swagger security wiring awaits approval (P-11) |
-| 7 | Resolve the `ProfileController` duplicate (unregistered; superseded by `/api/v1/me/profile/details`) | Home/Profile | PROPOSAL (P-3) |
-| 8 | Combined Development host activation and end-to-end runtime/Swagger verification on an approved isolated DB | Project Lead | BLOCKED on P-1, B-1 |
+| 7 | Resolve the `ProfileController` duplicate (unregistered; superseded by `/api/v1/me/profile/details`) | Home/Profile | PROJECT_LEAD_APPROVAL_REQUIRED (P-3) |
+| 8 | Combined Development host activation and end-to-end runtime/Swagger verification on an approved isolated DB | Project Lead | DONE: merged in PR #26 (`45ebad5`); live check 390/390 on 4 real hosts, 134/135 operations |
+| 9 | Final integration pass: security negatives, OpenAPI export, P-12…P-18 proposals, `FINAL_BACKEND_HANDOVER.md` | Project Lead review | DONE (uncommitted, awaiting authorization) |
+| 10 | Google Maps live integration (B-4) | Trip Planning | WAITING FOR KEY (handover section 7) |
 
 Each package follows the same loop: reuse existing contracts, implement, add a
 targeted test harness, build, re-run the regression set, then update the
