@@ -105,3 +105,51 @@ Coverage maps to the Task 03 acceptance tests:
 2. The request transition rejected the approved cancellation path from ACCEPTED, ON_THE_WAY and ARRIVED.
 3. History rows written in the same instant had no defined order. A tiebreak on `NewRequestStatus` fixes this, because request statuses only move forward.
 4. A notification contract conflict (C-1) blocked every offer. It is bridged in the outbox adapter.
+
+## After Work Package 3 (Notifications)
+
+| Command | Result |
+|---|---|
+| `dotnet run --project tests/SoloMate.Notifications.SqlTests` (run 1) | exit 0, **74 checks, 9/9 scenarios**. DB `SoloMate_Notifications_Test_041817ceefe142f0bf491e9ebb420ce3` |
+| `dotnet run --project tests/SoloMate.Notifications.SqlTests` (run 2) | exit 0, **74 checks, 9/9 scenarios**. DB `SoloMate_Notifications_Test_67965fbd5db346148909e674c612ea2d` |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| HelpMe SQL (after the Notifications changes) | 113/113, 11/11 scenarios |
+| Auth controller / Jwt component / TripPlanning x3 / Admin components | 36/36, 61, 28/28, pass, 5/5, 67: unchanged |
+
+Events come from the **real HelpMe producer**. Push uses a scripted fake transport with no network and synthetic tokens.
+
+- **Configuration:** registration fails closed without the JWT runtime or without an approved worker cadence. The default push transport is unconfigured.
+- **Outbox to inbox:**
+  - Each event is processed into exactly one inbox row per eligible recipient; internal `help.request.available` creates none. Summaries are generic.
+  - A device with an active session gets Pending attempt 1. A recipient with no device gets a Suppressed `NO_ACTIVE_DEVICE` record.
+  - A replayed event creates no duplicate row.
+- **Quarantine:** an unknown type, an unsupported schema version and a forged relationship are each quarantined with a sanitized code and create no notifications. Processing failures back off and quarantine after 3 retries.
+- **Inbox:**
+  - Returns the owned items with an unread count and a signed boundary, newest first.
+  - Cursor paging is stable (2 + 1), and a cursor only works for the account and filter it was issued for.
+  - Mark-read is idempotent and preserves the original ReadAt; a foreign notification returns 404.
+  - Read-all marks only notifications at or before its boundary; later arrivals stay unread. Another account's boundary returns 404, and an expired boundary returns 409 BOUNDARY_EXPIRED.
+- **Targets and preferences:** an expired offer target resolves as unavailable with no identifiers, and a foreign target returns 404. Unsaved preferences report push off with Version 0. Saving increments the version and a stale version returns 409. The master switch OFF preserves category settings.
+- **Devices:**
+  - Tokens are stored encrypted with a 32-byte hash.
+  - A login on another account rebinds the installation with a new generation, so the new user inherits nothing. Another account cannot deactivate it.
+  - Deactivation is idempotent, and a token moved to a new installation supersedes the old one. Non-Android platforms are rejected.
+  - Registration needs an active session, and sign-out revokes that session's registrations.
+- **Delivery:**
+  - With no provider configured, nothing is sent. Provider acceptance is recorded, but not treated as read.
+  - Each push carries the decrypted token and a generic payload only.
+  - A 503 produces FailedTransient plus a new RetryPending row 30 s later (with up to 20% jitter). Attempts are capped at four sends, ending in RETRY_EXHAUSTED.
+  - UNREGISTERED deactivates only that registration. A category opt-out after queueing produces Suppressed while keeping the inbox record.
+  - An expired lease becomes UnknownOutcome plus one successor, and a late worker cannot finalize a replaced lease.
+- **Worker:** one cycle runs the event, delivery and recovery steps.
+- **HTTP:**
+  - Anonymous calls return 401. The wrong role, a missing `sid` and a revoked session all return 403.
+  - An empty inbox returns 200. An invalid filter, a limit above 50 and a malformed boundary each return 400 problem+json, and an unknown id returns 404 on mark-read.
+  - Preferences return 409 on a stale version, 200 on success, and 400 on missing flags.
+  - Device registration returns 200, and deactivating twice returns 204 both times.
+  - Swagger lists all 6 route templates and there is no public send endpoint.
+
+**Defects found and fixed by these tests:**
+1. A correlated session-eligibility subquery was not translatable by EF. The predicate is now inlined in `NotificationSessions.ActiveDevices`.
+2. A read-all boundary could be issued before its own snapshot, because per-user CreatedAt can run a few ticks ahead of the clock.
+3. A dead query and an unreachable summary lookup in the delivery path. The content catalog now provides `CategoryFor` and `SummaryFor`.

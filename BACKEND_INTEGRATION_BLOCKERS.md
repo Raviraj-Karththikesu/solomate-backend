@@ -65,6 +65,30 @@ mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(
 - **Without the worker:** round 1 still runs on create; later rounds and expiry wait until the worker is enabled.
 - **Database:** no migration is needed. The module uses only existing Release 08 tables.
 
+### P-6 — Host wiring for Notifications (`Program.cs`, shared)
+
+```csharp
+var notificationsApiEnabled = builder.Configuration.GetValue<bool>("Notifications:ApiEnabled");
+if (notificationsApiEnabled)
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+        throw new InvalidOperationException("Notifications require Development and centralized JWT.");
+    builder.Services.AddNotificationsModule(builder.Configuration, builder.Environment);
+}
+mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(
+    new Solo_Mate_backend.Controllers.Notifications.NotificationsControllerFeatureProvider(notificationsApiEnabled)));
+```
+
+- **Worker:** `Notifications:Worker:Enabled` starts the outbox, delivery and recovery worker. It also requires `Notifications:Worker:PollSeconds` (1–60) and `Notifications:Worker:BatchSize` (1–500). These operational values are not defaulted.
+- **Without FCM:** inbox history, read state, preferences and device registration all work. Push attempts stay Pending until their expiry.
+- **Data Protection keys:** device-token encryption and the signed cursors use `AddDataProtection()`. Development uses the default per-user key ring. Production needs a persisted, protected key ring (a deployment decision).
+
+### D-NT-01 — Notification preference defaults (Task 07 sections 08A/12: "proposed defaults are ON")
+No `NotificationPreference` row is created at registration today. The module reports a missing row as its effective state (push off, `Version` 0) and never sends push without a saved row, so the displayed state always matches behaviour. Adopting default ON means creating the row at account creation (Authentication/Profile) and needs your decision.
+
+### C-5 — Logout should revoke device registrations (FR08)
+`IDeviceRegistrationService.RevokeSessionAsync` exists and is tested. Calling it from `AuthService.LogoutAsync` would be a cross-module change to the central authentication contract, so it is not wired. Until then, the send-time session check already suppresses pushes to revoked sessions.
+
 ### D-HM-01 — HelpMe categories and urgencies (product decision, from the Task 03 spec)
 No approved list exists in source or in the Task 03 / v1.2 documents. The spec
 mentions NORMAL/URGENT only as an example. The tests use synthetic codes
@@ -91,4 +115,6 @@ not defaults.
 | B-5 | Google sign-in client ID / validator approval | `POST /api/auth/google` (fail-closed 503 today) | Approval and OAuth client configuration |
 | B-6 | Production storage for profile photos, provider documents and media | Upload endpoints | Storage decision and credentials |
 | B-7 | No `EmergencyContact` entity or verified data owner (spec HM-F13/HM-B12: official numbers must be verified) | `GET /api/v1/emergency-contacts` returns 503 `EMERGENCY_DIRECTORY_UNAVAILABLE`; no numbers are invented | Entity and migration approval plus an official data source and owner |
+| B-9 | No FCM (Firebase Cloud Messaging) project, service-account credentials or approved sender | Real push delivery. `IPushNotificationSender` defaults to the unconfigured sender, which sends nothing | Firebase project and credentials in secrets. An FCM HTTP v1 adapter needs Google OAuth signing and possibly a package, which needs your approval |
+| B-10 | Rate limits for token registration and read-state writes (Task 07 section 11) | Abuse resistance | Approved thresholds; the existing auth rate limiter could be reused |
 | B-8 | Isolated test catalogues created by this work: `SoloMate_HelpMe_Test_5d8ec97c…`, `SoloMate_HelpMe_Test_583fee9a…` (plus earlier `SoloMate_Admin_Test_ed908cdc…`) | LocalDB disk only | Decide whether to drop them; they were **not** dropped automatically |

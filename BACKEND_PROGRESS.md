@@ -50,3 +50,22 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 **Not changed:** `Program.cs`, `AppDbContext`, entity configurations, migrations, the existing HelpMe and Notification policies and contracts, and NuGet packages.
 
 **Next:** Work Package 3, Notifications (preferences, device registration, in-app inbox API, and an outbox delivery worker that consumes the rows HelpMe and Connect Me now stage). Consult `SoloMate_Task07_Prasanna_Android_Permissions_Notifications_v1.3`.
+
+### Session 1 (continued): Work Package 3, Notifications
+
+**Inputs:** `SoloMate_Task07_Prasanna_Android_Permissions_Notifications_v1.3_Full_Corrected.pdf`. The routes come from section 09, the event algorithm from section 07, read-all boundaries from section 16, and retries and recovery from section 17.
+
+**New or changed source (module-owned; no shared file, migration or package touched):**
+- `Repositories/Notifications/NotificationRepositories.cs`: all 7 existing repository contracts.
+- `Services/Notifications/Application/NotificationServices.cs`: all 5 existing service contracts, plus the fail-closed push sender.
+- `Services/Notifications/Application/NotificationServiceRegistration.cs`
+- `Services/Notifications/Policies/NotificationContentPolicy.cs`: generic inbox and push text.
+- `Services/Notifications/Security/DeviceTokenProtector.cs`
+- `Interfaces/Services/Notifications/IPushNotificationSender.cs`
+- `Controllers/Notifications/NotificationsController.cs`: 8 operations, the problem filter and the feature provider.
+- `BackgroundServices/NotificationWorker.cs`: the reserved skeleton, now implemented.
+- `tests/SoloMate.Notifications.SqlTests/` (Program, Fixture, HttpSuite)
+
+**Not changed:** `Program.cs`, `AppDbContext`, migrations, the existing notification policies, validators, DTOs and contracts, `AuthService`, and NuGet packages.
+
+**Next:** Work Package 4, the Google Maps provider adapters (Places New, Routes) behind the existing `IRoutingService`. These are fail-closed without credentials, and the Task 01 Trip Planning spec is the reference.

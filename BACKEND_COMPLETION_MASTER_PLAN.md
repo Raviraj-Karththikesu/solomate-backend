@@ -33,7 +33,7 @@ The original workspace `Desktop\Solomate app backend\SoloMate-Git` (branch
 | 0 | Baseline verification, inventory, records | — | DONE |
 | 1 | Authentication REST controller wired to the existing `IAuthService`; fail-closed module registration; tests | Auth module | DONE (TEST_VERIFIED); host wiring awaits approval (P-1) |
 | 2 | HelpMe repositories → services → REST controllers over the existing contracts and policies | HelpMe module | DONE (TEST_VERIFIED, 113/113 SQL ×2); host wiring awaits approval (P-5) |
-| 3 | Notifications: repositories, services, REST API, outbox delivery worker | Notifications module | NEXT (worker host registration needs P-1-style approval) |
+| 3 | Notifications: repositories, services, REST API, outbox delivery worker | Notifications module | DONE (TEST_VERIFIED, 74/74 SQL ×2); host wiring awaits approval (P-6); FCM blocked (B-9) |
 | 4 | Google Maps provider adapters (Places New, Routes) behind `IRoutingService` and an attraction-place abstraction; fail-closed without credentials | Trip Planning | PENDING; credentials/billing BLOCKED (B-4) |
 | 5 | Service Provider document and media endpoints over the existing services | Service Provider | PENDING |
 | 6 | Health readiness: DB and dependency checks, Swagger JWT security definition for every module | Infrastructure | PENDING; Program.cs-touching parts need approval |
@@ -56,6 +56,7 @@ dotnet run --project tests/SoloMate.TripPlanning.HomeAdapterTests
 dotnet run --project tests/SoloMate.Administration.Tests -- --account-components
 dotnet run --project tests/SoloMate.Authentication.ControllerTests
 dotnet run --project tests/SoloMate.HelpMe.SqlTests   # creates a new isolated LocalDB catalogue
+dotnet run --project tests/SoloMate.Notifications.SqlTests   # creates a new isolated LocalDB catalogue
 ```
 
 Requirements source: the Project Lead's `solomate document.zip` (14 PDFs: the Phase 01/02

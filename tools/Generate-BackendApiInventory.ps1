@@ -7,6 +7,7 @@ foreach ($c in 'ConnectMeController.cs','ConnectMeMessagesController.cs') { $gat
 foreach ($c in 'AdminAuditController.cs','AdminCategoriesController.cs','AdminDashboardController.cs','AdminProvidersController.cs','AdminReportsController.cs','AdminUsersController.cs') { $gates[$c]='Administration:Enabled' }
 foreach ($c in 'ProviderController.cs','ServiceCategoriesController.cs') { $gates[$c]='ServiceProviders:Enabled' }
 $gates['HomeProfileSettingsController.cs']='HomeProfileSettingsDemo:Enabled'
+$gates['NotificationsController.cs']='Notifications:ApiEnabled (feature provider added; host wiring PENDING approval)'
 $gates['HelpMeController.cs']='HelpMe:Enabled (feature provider added; host wiring PENDING approval)'
 if (Test-Path (Join-Path $Root 'Controllers\Authentication\AuthenticationControllerFeatureProvider.cs')) { $gates['AuthController.cs']='Authentication:Enabled' }
 Get-ChildItem -Path (Join-Path $Root 'Controllers') -Recurse -Filter *.cs | ForEach-Object {
@@ -34,4 +35,5 @@ Get-ChildItem -Path (Join-Path $Root 'Controllers') -Recurse -Filter *.cs | ForE
   }
 }
 $rows | Sort-Object Module,Controller,Route,Method | ConvertTo-Csv -NoTypeInformation
+
 
