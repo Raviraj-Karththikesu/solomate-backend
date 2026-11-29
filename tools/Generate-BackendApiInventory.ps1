@@ -35,6 +35,3 @@ Get-ChildItem -Path (Join-Path $Root 'Controllers') -Recurse -Filter *.cs | ForE
   }
 }
 $rows | Sort-Object Module,Controller,Route,Method | ConvertTo-Csv -NoTypeInformation
-
-
-
