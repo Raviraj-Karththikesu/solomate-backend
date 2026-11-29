@@ -182,3 +182,36 @@ Coverage:
   - Unsafe place IDs are rejected without a call. A 404 or a missing location gives Unavailable.
   - Text search sends a bias circle and region and drops results without a location. An empty result is Available with a warning, invalid bias parameters are rejected, and a 429 gives Unavailable.
 - **Registration:** when disabled, the Unavailable routing default stays and no Places provider is registered. It fails closed on a missing, too-short or whitespace key, a bad timeout or a bad region. When enabled, it replaces the routing registration exactly once and adds the Places provider.
+
+## After Work Package 5 (Service Provider documents and media)
+
+| Command | Result |
+|---|---|
+| `dotnet run --project tests/SoloMate.ServiceProvider.AssetTests` (run 1) | exit 0, **49 checks, 6/6 scenarios**. DB `SoloMate_ProviderAssets_Test_b0a5f46dcf0446e1b516f197e1514c83` |
+| same (run 2) | exit 0, **49 checks, 6/6 scenarios**. DB `SoloMate_ProviderAssets_Test_666da375721648fda3c24a652b332023` |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| Google adapters / TripPlanning ×3 / Auth / Jwt / Admin components | 28/28, 28/28, pass, 5/5, 36/36, 61, 67: unchanged |
+| HelpMe SQL / Notifications SQL | 113/113, 74/74: unchanged |
+
+The asset suite uses in-memory fake storage and a fake scanner with synthetic byte arrays only. Coverage:
+
+- **Fail-closed configuration:**
+  - With no approved policy, uploads are rejected as PolicyPending (409). With no storage, they return Unavailable (503). If scanning is required but no scanner is configured, they are PolicyPending.
+  - The policy itself is rejected when it lists an unknown content type or leaves the scan decision unset.
+  - Rejected uploads store nothing.
+- **Media upload:**
+  - A valid PNG is stored and the listing version advances. The storage key is server-generated, private and never returned.
+  - A stale version returns 409.
+  - An oversize file returns 413, enforced on the actual bytes rather than the declared length.
+  - Content that doesn't match its declared type, a disallowed extension, or a PDF uploaded as media returns 415.
+  - A malware verdict is rejected, and a scanner outage returns 503; nothing is ever stored unscanned.
+  - Another provider's listing returns 404. A non-Draft listing or a non-Approved provider returns 409, and a restricted account returns 403.
+  - Sort order is appended, the per-listing limit returns 409, and the owner can read the metadata.
+- **Commit failure:** a concurrent change landing after the file is stored returns 409, the orphaned object is deleted, and no metadata is committed.
+- **Removal:** another provider gets 404, and a stale version returns 409 with the object kept. A successful removal deletes the row, advances the version and deletes the object after commit; removing again returns 404.
+- **Evidence:** an unapproved document type, a past expiry and a non-PDF file are rejected. A valid upload is stored with a private key and the profile version advances. The owner reads metadata only, and an Approved (non-editable) profile returns 409.
+- **HTTP:**
+  - An anonymous upload returns 401, and the traveler role returns 403.
+  - A multipart upload returns 201 without exposing the storage key.
+  - An oversize file returns 413 problem+json, and a GIF returns 415.
+  - The media list exposes metadata only. Swagger lists all 3 new route templates, and the existing provider routes are still registered.

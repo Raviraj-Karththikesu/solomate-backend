@@ -14,7 +14,8 @@ public sealed class DevelopmentProviderControllers
         Type[] controllers =
         {
             typeof(ProviderController),
-            typeof(ServiceCategoriesController)
+            typeof(ServiceCategoriesController),
+            typeof(ProviderAssetsController)
         };
 
         foreach (var controller in controllers)

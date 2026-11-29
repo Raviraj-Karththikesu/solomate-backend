@@ -35,7 +35,7 @@ The original workspace `Desktop\Solomate app backend\SoloMate-Git` (branch
 | 2 | HelpMe repositories → services → REST controllers over the existing contracts and policies | HelpMe module | DONE (TEST_VERIFIED, 113/113 SQL ×2); host wiring awaits approval (P-5) |
 | 3 | Notifications: repositories, services, REST API, outbox delivery worker | Notifications module | DONE (TEST_VERIFIED, 74/74 SQL ×2); host wiring awaits approval (P-6); FCM blocked (B-9) |
 | 4 | Google Maps provider adapters (Places New, Routes) behind `IRoutingService` and an attraction-place abstraction; fail-closed without credentials | Trip Planning | DONE (TEST_VERIFIED offline, 28/28); live calls BLOCKED on key and billing (B-4); wiring P-7; place-id schema P-8 |
-| 5 | Service Provider document and media endpoints over the existing services | Service Provider | PENDING |
+| 5 | Service Provider document and media endpoints over the existing services | Service Provider | DONE (TEST_VERIFIED, 49/49 SQL ×2); uploads fail closed until policy and storage are approved (P-9, B-6); schedule and archive need decisions (P-10) |
 | 6 | Health readiness: DB and dependency checks, Swagger JWT security definition for every module | Infrastructure | PENDING; Program.cs-touching parts need approval |
 | 7 | Resolve the `ProfileController` duplicate (unregistered; superseded by `/api/v1/me/profile/details`) | Home/Profile | PROPOSAL (P-3) |
 | 8 | Combined Development host activation and end-to-end runtime/Swagger verification on an approved isolated DB | Project Lead | BLOCKED on P-1, B-1 |
@@ -58,6 +58,7 @@ dotnet run --project tests/SoloMate.Authentication.ControllerTests
 dotnet run --project tests/SoloMate.HelpMe.SqlTests   # creates a new isolated LocalDB catalogue
 dotnet run --project tests/SoloMate.Notifications.SqlTests   # creates a new isolated LocalDB catalogue
 dotnet run --project tests/SoloMate.GoogleMaps.AdapterTests  # offline; scripted HTTP, no key
+dotnet run --project tests/SoloMate.ServiceProvider.AssetTests # creates a new isolated LocalDB catalogue
 ```
 
 Requirements source: the Project Lead's `solomate document.zip` (14 PDFs: the Phase 01/02

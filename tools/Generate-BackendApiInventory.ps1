@@ -5,7 +5,7 @@ $gates = @{}
 foreach ($c in 'AttractionsController.cs','TripsController.cs','TripLifecycleController.cs','TripStopsController.cs') { $gates[$c]='TripPlanning:Enabled' }
 foreach ($c in 'ConnectMeController.cs','ConnectMeMessagesController.cs') { $gates[$c]='ConnectMe:Enabled' }
 foreach ($c in 'AdminAuditController.cs','AdminCategoriesController.cs','AdminDashboardController.cs','AdminProvidersController.cs','AdminReportsController.cs','AdminUsersController.cs') { $gates[$c]='Administration:Enabled' }
-foreach ($c in 'ProviderController.cs','ServiceCategoriesController.cs') { $gates[$c]='ServiceProviders:Enabled' }
+foreach ($c in 'ProviderController.cs','ServiceCategoriesController.cs','ProviderAssetsController.cs') { $gates[$c]='ServiceProviders:Enabled' }
 $gates['HomeProfileSettingsController.cs']='HomeProfileSettingsDemo:Enabled'
 $gates['NotificationsController.cs']='Notifications:ApiEnabled (feature provider added; host wiring PENDING approval)'
 $gates['HelpMeController.cs']='HelpMe:Enabled (feature provider added; host wiring PENDING approval)'
@@ -35,5 +35,6 @@ Get-ChildItem -Path (Join-Path $Root 'Controllers') -Recurse -Filter *.cs | ForE
   }
 }
 $rows | Sort-Object Module,Controller,Route,Method | ConvertTo-Csv -NoTypeInformation
+
 
 

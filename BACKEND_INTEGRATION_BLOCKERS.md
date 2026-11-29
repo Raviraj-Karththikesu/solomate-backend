@@ -102,6 +102,34 @@ builder.Services.AddGoogleMapsIntegration(builder.Configuration);
 
 Google's terms allow place IDs to be stored. Other Places content (address, coordinates beyond the catalogue's own) should be fetched when needed rather than persisted.
 
+### P-9 — Service Provider upload policy and storage (Task 08 section 11 "targets to approve")
+The new endpoints are live under the existing `ServiceProviders:Enabled` gate:
+- `GET /provider/documents`
+- `POST /provider/documents`
+- `GET`, `POST` and `DELETE /provider/listings/{id}/media[/{mediaId}]`
+
+The two reads work now. The uploads fail closed until three things are approved:
+1. **Policy:** `ServiceProviders:Uploads:*`, applied by calling `services.AddProviderAssetUploads(configuration)` inside the existing provider block in `Program.cs`. No values are defaulted:
+   - `MaxMediaBytes` and `MaxDocumentBytes` (at most 50 MB)
+   - `MediaContentTypes` (any of image/jpeg, image/png, image/webp)
+   - `DocumentContentTypes` (application/pdf and/or images)
+   - `DocumentTypes` (business evidence codes)
+   - `MaxMediaPerListing` (1–100)
+   - `RequireMalwareScan` (must be set explicitly)
+2. **Storage:** an `IProviderFileStorage` implementation for private object storage, chosen by you with credentials. Until then uploads return 503.
+3. **Scanning:** an `IProviderFileScanner` if scanning is required. Until then uploads return 409 PolicyPending.
+
+Rules implemented now:
+- Media changes follow the module's existing listing-edit rule: an approved provider and an owned Draft listing.
+- Evidence uploads follow the profile-edit rule: Draft or ChangesRequested.
+- Every change requires `ExpectedVersion`, and the version advances on each change.
+- Uploads are checked for magic bytes, extension and actual size, not the size the client declares.
+- If the metadata commit fails, the stored object is deleted.
+- Storage keys are never returned.
+
+### P-10 — Listing schedule and archive (Task 08 routes `PUT .../schedule`, `POST .../archive`)
+**Schedule** needs a `ListingSchedule` entity, which is shared schema and doesn't exist yet. **Archive** is "if permitted" in the spec, and the module owner has deliberately left the listing lifecycle (submission) as `PolicyPending`. Neither is implemented. The lifecycle rules and schema need a decision first.
+
 ### D-NT-01 — Notification preference defaults (Task 07 sections 08A/12: "proposed defaults are ON")
 No `NotificationPreference` row is created at registration today. The module reports a missing row as its effective state (push off, `Version` 0) and never sends push without a saved row, so the displayed state always matches behaviour. Adopting default ON means creating the row at account creation (Authentication/Profile) and needs your decision.
 

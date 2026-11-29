@@ -83,3 +83,26 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 **Not changed:** `TripPlanningRegistration` (the Unavailable routing default is preserved), `OpenRouteService`, DTOs, `Program.cs`, schema, and packages (`IHttpClientFactory` comes from the shared framework).
 
 **Next:** Work Package 5, Service Provider document and media endpoints over the existing services (Task 08 Service Provider spec).
+
+### Session 1 (continued): Work Package 5, Service Provider documents and media
+
+**Inputs:** Task 08 Service Provider v1.1, covering FR-PRO-06/09, UC-05 (413/415/malware), section 09 routes and section 11 file security.
+
+**New:**
+- `Controllers/ServiceProviders/ProviderAssetsController.cs` (5 operations)
+- `Services/ServiceProviders/ProviderAssetServices.cs`: policy, service, fail-closed storage and scanner, registration.
+- `Repositories/ServiceProviders/ProviderAssetMutationRepository.cs`
+- `Interfaces/Services/ServiceProviders/IProviderAssetContracts.cs`
+- `Interfaces/Repositories/ServiceProviders/IProviderAssetMutationRepository.cs`
+- `DTOs/ServiceProviders/ProviderAssetDtos.cs`
+- `tests/SoloMate.ServiceProvider.AssetTests/`
+
+**Additive edits to module-owned files:**
+- `ProviderOperationError`: adds PayloadTooLarge, UnsupportedMediaType and Unavailable.
+- The exception filter maps those to 413, 415 and 503.
+- `AddServiceProviderModule` registers the fail-closed asset defaults.
+- `DevelopmentProviderControllers` adds the new controller.
+
+**Not changed:** existing provider endpoints, policies (including the owner's PolicyPending submission), `Program.cs`, schema and packages.
+
+**Next:** Work Package 6, Health readiness and dependency checks, and Swagger JWT security documentation.
