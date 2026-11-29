@@ -83,6 +83,25 @@ mvc.ConfigureApplicationPartManager(m => m.FeatureProviders.Add(
 - **Without FCM:** inbox history, read state, preferences and device registration all work. Push attempts stay Pending until their expiry.
 - **Data Protection keys:** device-token encryption and the signed cursors use `AddDataProtection()`. Development uses the default per-user key ring. Production needs a persisted, protected key ring (a deployment decision).
 
+### P-7 — Enabling Google Maps routing and places (`Program.cs`, shared; credentials)
+Inside the existing `if (tripPlanningEnabled)` block, after `AddTripPlanningModule(...)`:
+```csharp
+builder.Services.AddGoogleMapsIntegration(builder.Configuration);
+```
+- **Flags:** with `GoogleMaps:Routes:Enabled` and `GoogleMaps:Places:Enabled` both false, nothing changes and routing stays Unavailable.
+- **Key:** enabling either flag requires `GoogleMaps:ApiKey`, from user secrets or the `GoogleMaps__ApiKey` environment variable. Never commit it. Startup fails without it.
+- **Optional:** `GoogleMaps:TimeoutSeconds` (default 20, matching the existing routing adapter), `GoogleMaps:LanguageCode` (default `en`), `GoogleMaps:RegionCode` (default `LK`).
+- **Google Cloud (you):** create the key, restrict it to the Routes API and Places API (New), and restrict it to the server's IP. Enable billing and set quotas and budget alerts. Nothing here activates billing.
+- **Cost control:** requests use `TRAFFIC_UNAWARE` (no live traffic) and no waypoint optimization, which is billed separately per spec G1–G4. Field masks are minimal, Essentials-tier only.
+- **Waypoint limit:** Google allows at most 25 intermediate stops. Trips with 26–48 stops return Unavailable with a clear warning. The app-facing limit of 48 comes from the existing OpenRouteService adapter.
+
+### P-8 — Linking attractions to Google places (shared schema)
+`Attraction` has no provider place-id column, so `IPlaceDetailsProvider` is implemented and tested but not exposed through any endpoint. Proposal:
+- Add a nullable `Attractions.GooglePlaceId` (`varchar(512)`) through a lead-owned migration.
+- Add an admin-only curation endpoint that runs a text search and links the chosen place.
+
+Google's terms allow place IDs to be stored. Other Places content (address, coordinates beyond the catalogue's own) should be fetched when needed rather than persisted.
+
 ### D-NT-01 — Notification preference defaults (Task 07 sections 08A/12: "proposed defaults are ON")
 No `NotificationPreference` row is created at registration today. The module reports a missing row as its effective state (push off, `Version` 0) and never sends push without a saved row, so the displayed state always matches behaviour. Adopting default ON means creating the row at account creation (Authentication/Profile) and needs your decision.
 
@@ -111,7 +130,7 @@ not defaults.
 | B-1 | No approved isolated catalogues on this machine for Trip Planning SQL, Connect Me runtime, or Admin Release 08 (`SOLOMATE_ADMIN_APPROVED_SERVER`) | SQL, runtime and live verification of 4 modules | Approved catalogue names and identities, or a restore |
 | B-2 | No email delivery provider (`IEmailDeliveryService`) | Registration OTP, resend, recovery, password-changed notice | Provider choice and credentials (never committed) |
 | B-3 | OTP secret, blocklist and rate-limit values | Auth activation | See P-1 and P-2 |
-| B-4 | Google Maps Places (New) / Routes API key; billing not activated | Real road distance, duration and place details (WP-4) | API key in user secrets; billing decision |
+| B-4 | Google Maps Places (New) / Routes API key; billing not activated | Live road distance, duration, polyline and place details. The adapters are built and verified offline only (LIVE_EXECUTION: NOT RUN) | API key in user secrets plus a billing and quota decision; then one supervised live smoke call |
 | B-5 | Google sign-in client ID / validator approval | `POST /api/auth/google` (fail-closed 503 today) | Approval and OAuth client configuration |
 | B-6 | Production storage for profile photos, provider documents and media | Upload endpoints | Storage decision and credentials |
 | B-7 | No `EmergencyContact` entity or verified data owner (spec HM-F13/HM-B12: official numbers must be verified) | `GET /api/v1/emergency-contacts` returns 503 `EMERGENCY_DIRECTORY_UNAVAILABLE`; no numbers are invented | Entity and migration approval plus an official data source and owner |

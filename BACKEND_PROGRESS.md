@@ -69,3 +69,17 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 **Not changed:** `Program.cs`, `AppDbContext`, migrations, the existing notification policies, validators, DTOs and contracts, `AuthService`, and NuGet packages.
 
 **Next:** Work Package 4, the Google Maps provider adapters (Places New, Routes) behind the existing `IRoutingService`. These are fail-closed without credentials, and the Task 01 Trip Planning spec is the reference.
+
+### Session 1 (continued): Work Package 4, Google Maps adapters
+
+**Inputs:** Task 01 section 7.2: Google Routes `computeRoutes`; no billed waypoint optimization; sum legs only when every leg is valid; never fabricate.
+
+**New source (module-owned; nothing shared touched):**
+- `Services/TripPlanning/GoogleMaps/GoogleMapsServices.cs`: `GoogleRoutesService`, `GooglePlacesService`, options, error and JSON helpers.
+- `Services/TripPlanning/GoogleMaps/GoogleMapsRegistration.cs`: `AddGoogleMapsIntegration`, which fails closed.
+- `Interfaces/Services/IPlaceDetailsProvider.cs`
+- `tests/SoloMate.GoogleMaps.AdapterTests/`: 28 offline checks.
+
+**Not changed:** `TripPlanningRegistration` (the Unavailable routing default is preserved), `OpenRouteService`, DTOs, `Program.cs`, schema, and packages (`IHttpClientFactory` comes from the shared framework).
+
+**Next:** Work Package 5, Service Provider document and media endpoints over the existing services (Task 08 Service Provider spec).

@@ -153,3 +153,32 @@ Events come from the **real HelpMe producer**. Push uses a scripted fake transpo
 1. A correlated session-eligibility subquery was not translatable by EF. The predicate is now inlined in `NotificationSessions.ActiveDevices`.
 2. A read-all boundary could be issued before its own snapshot, because per-user CreatedAt can run a few ticks ahead of the clock.
 3. A dead query and an unreachable summary lookup in the delivery path. The content catalog now provides `CategoryFor` and `SummaryFor`.
+
+## After Work Package 4 (Google Maps adapters)
+
+| Command | Result |
+|---|---|
+| `dotnet run --project tests/SoloMate.GoogleMaps.AdapterTests` | exit 0, **28/28**. Network: NONE (scripted handler). Real key: NONE. Billing: NONE. LIVE_EXECUTION: **NOT RUN** (no approved key) |
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| TripPlanning Controller / Component / HomeAdapter | 28/28, pass, 5/5: unchanged |
+| Auth controller / Jwt component / Admin components | 36/36, 61, 67: unchanged |
+| HelpMe SQL / Notifications SQL | 113/113, 74/74: unchanged |
+
+Coverage:
+
+- **Routes request:** a POST to `computeRoutes` with the key in a header (never the URL) and the exact minimal field mask. It sends `DRIVE`, `TRAFFIC_UNAWARE` and `METRIC`, with no alternatives and no billed waypoint optimization, keeping waypoints in the traveler's manual order.
+- **Routes parsing:**
+  - Leg values are summed into totals, durations are rounded up, and the polyline is included with the estimate warnings.
+  - A zero-length leg that the JSON omits counts as 0 m only when its duration is present.
+  - A leg without a duration makes the route Partial, with no totals or polyline.
+  - A leg-count mismatch, no routes, or a malformed duration gives Unavailable.
+- **Routes failures:**
+  - HTTP 400, 403, 429 and 500 give Unavailable with a sanitized warning; the provider body, and therefore the key, is never echoed.
+  - A timeout, a transport failure or malformed JSON gives Unavailable.
+  - Caller cancellation propagates.
+  - App-facing validation matches the existing adapters: WALK, invalid coordinates and more than 48 stops are rejected. 26–48 stops return Unavailable without calling the provider.
+- **Places:**
+  - Details use a GET with the field mask and language/region, mapping name, address, coordinates and Maps URI.
+  - Unsafe place IDs are rejected without a call. A 404 or a missing location gives Unavailable.
+  - Text search sends a bias circle and region and drops results without a location. An empty result is Available with a warning, invalid bias parameters are rejected, and a 429 gives Unavailable.
+- **Registration:** when disabled, the Unavailable routing default stays and no Places provider is registered. It fails closed on a missing, too-short or whitespace key, a bad timeout or a bad region. When enabled, it replaces the routing registration exactly once and adds the Places provider.
