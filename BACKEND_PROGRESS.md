@@ -153,3 +153,29 @@ Created local branch `feat/backend-completion`. Nothing was pushed or merged, an
 | Trip Planning, Connect Me, Home/Profile, Administration, Provider core | unchanged; their SQL/runtime suites need the approved catalogues (B-1) |
 
 **The backend is not technically complete per the directive's criteria.** Live execution in the shared host and external services needs the approvals and credentials listed in `BACKEND_INTEGRATION_BLOCKERS.md`. Start with the consolidated `Program.cs` activation snippet.
+
+### Session 1 (continued): live API check — IN PROGRESS (stopped at usage limit)
+
+**Approved by the Project Lead (2026-11-29):** create isolated databases, apply only the existing 8 migrations to them, and wire the consolidated `Program.cs` activation (off by default).
+
+**Done:**
+- `Program.cs` wiring for P-1, P-5, P-6, P-7, P-9 and P-11: 52 added lines, every block off unless its flag is set. It builds with 0 errors and is committed.
+- Four isolated LocalDB catalogues were created, each with `dotnet ef database update` (8 migrations, 56 tables). None of them is `SoloMateDb`:
+  - `SoloMate_LiveCheck_Core_20261129`: Auth, HelpMe, Notifications, Trip Planning, Administration (configurable guards).
+  - `SoloMate_Prasanna_ConnectMe_Release08`: Connect Me (name hardcoded by its guard).
+  - `SoloMate_Vimaltan_ServiceProvider_Release08`: Service Provider (name hardcoded by its guard).
+  - `SoloMateDb_ProfileIntegration_e31526b_Recovery`: Home/Profile (name hardcoded by its guard).
+- The existing Connect Me runtime harness was started in Release against its approved database. Its result was not collected before the stop.
+
+**Remaining:**
+1. Write `tests/SoloMate.LiveCheck`. For each profile it should:
+   - Seed synthetic accounts with `PasswordHasherService`, plus catalogue, report and provider rows.
+   - Start the real host built from this branch, with environment-only secrets: `Jwt__SigningKey`, the OTP key, the blocklist file, and guard identities from `SERVERPROPERTY('ServerName')` and `database_guid`.
+   - Log in through `/api/auth/login`.
+   - Call every operation in that host's `/swagger/v1/swagger.json` and assert the expected status codes, then report Swagger coverage across all 4 hosts against the 135-operation inventory.
+2. Known expected outcomes:
+   - `register`, `resend-otp` and `forgot-password` return 503 (no email provider). `google` returns 503.
+   - Trip create, update and route estimate return the route-unavailable response, because routing is Unavailable with no Google key.
+   - Trip delete returns 409 (`DeletableStatuses` is empty). Provider listing submit returns 409 PolicyPending.
+   - Provider uploads return 503 (no storage). Emergency contacts return 503.
+3. Re-run the Connect Me harness: `dotnet run --project tests/SoloMate.ConnectMe.RuntimeTests -c Release --no-build`, with `SOLOMATE_TEST_BACKEND_ROOT` set to the repository root and `SOLOMATE_TEST_DOTNET` to `dotnet.exe`.
