@@ -5,7 +5,7 @@ namespace Solo_Mate_backend.Services.Authentication;
 public sealed class PasswordPolicyService
     : IPasswordPolicyService
 {
-    private const int MinimumLength = 15;
+    private const int MinimumLength = 8;
     private const int MaximumLength = 128;
 
     private readonly ICommonPasswordChecker _commonPasswordChecker;
@@ -39,7 +39,7 @@ public sealed class PasswordPolicyService
             password.Length > MaximumLength)
         {
             return Invalid(
-                "Password must contain 15 to 128 characters.");
+                "Password must contain 8 to 128 characters.");
         }
 
         if (_commonPasswordChecker.IsCommonPassword(password))

@@ -15,7 +15,7 @@ public sealed class PasswordHasherService : IPasswordHasher
     private const int SaltSize = 16;
     private const int HashSize = 32;
 
-    private const int MinimumPasswordLength = 15;
+    private const int MinimumPasswordLength = 8;
     private const int MaximumPasswordLength = 128;
 
     // This hasher is a singleton. Unknown accounts pay the same verification
@@ -36,7 +36,7 @@ public sealed class PasswordHasherService : IPasswordHasher
             string.IsNullOrWhiteSpace(password))
         {
             throw new ArgumentException(
-                "Password must contain 15 to 128 characters.",
+                "Password must contain 8 to 128 characters.",
                 nameof(password));
         }
 

@@ -125,9 +125,12 @@ public sealed class SmtpEmailDeliveryService : IEmailDeliveryService
 {
     private readonly SmtpEmailOptions _options;
 
-    public SmtpEmailDeliveryService(SmtpEmailOptions options)
+    private readonly ILogger<SmtpEmailDeliveryService> _logger;
+
+    public SmtpEmailDeliveryService(SmtpEmailOptions options, ILogger<SmtpEmailDeliveryService> logger)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public async Task SendAsync(EmailDeliveryMessage message, CancellationToken cancellationToken = default)
@@ -159,7 +162,11 @@ public sealed class SmtpEmailDeliveryService : IEmailDeliveryService
         }
         catch (Exception exception) when (exception is SmtpException or InvalidOperationException or IOException)
         {
-            // Provider errors can echo addresses or server details; never surface them.
+            // Provider messages can echo addresses or server details; log only the SMTP status
+            // (e.g. MustIssueStartTlsFirst, ClientNotPermitted, or a 535 authentication failure).
+            _logger.LogWarning("SMTP email delivery failed: {Type} {Status}.",
+                exception.GetType().Name,
+                (exception as SmtpException)?.StatusCode.ToString() ?? "-");
             throw AuthServiceException.OperationUnavailable();
         }
     }

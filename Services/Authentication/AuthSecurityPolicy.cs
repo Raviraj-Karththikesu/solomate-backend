@@ -2,7 +2,7 @@
 
 public static class AuthSecurityPolicy
 {
-    public const int MinimumPasswordLength = 15;
+    public const int MinimumPasswordLength = 8;
 
     public const int MaximumPasswordLength = 128;
 
