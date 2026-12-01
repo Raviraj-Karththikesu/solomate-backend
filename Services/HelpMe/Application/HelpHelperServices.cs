@@ -86,6 +86,24 @@ public sealed class HelpingModeService(
         };
     }
 
+    public async Task<HelperAvailabilityResponseDto> GetAvailabilityAsync(Guid authenticatedUserId,
+        CancellationToken cancellationToken)
+    {
+        var actor = await runner.GetActorAsync(authenticatedUserId, cancellationToken);
+        var preference = await lifecycle.GetPreferenceAsync(actor.UserId, cancellationToken);
+        var saved = await lifecycle.FindAvailabilityAsync(actor.UserId, cancellationToken);
+        var now = runner.Now();
+        return new HelperAvailabilityResponseDto
+        {
+            HelpingModeEnabled = preference?.HelpingModeEnabled ?? false,
+            IsAvailable = saved?.IsAvailable ?? false,
+            HasUsableLocation = saved is not null && saved.LocationCapturedAt is DateTimeOffset at &&
+                                saved.LocationSharingConsent && now - at <= options.Matching.LocationFreshness,
+            LastAvailabilityAt = saved?.LastAvailabilityAt,
+            Version = saved is null ? HelpMeVersion.Initial : HelpMeVersion.FromRowVersion(saved.RowVersion)
+        };
+    }
+
     public async Task<HelpingModeResponseDto> UpdateAsync(Guid authenticatedUserId, UpdateHelpingModeRequestDto request,
         CancellationToken cancellationToken)
     {

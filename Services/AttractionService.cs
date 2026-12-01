@@ -150,4 +150,12 @@ public sealed class AttractionService : IAttractionService
             attractionId,
             cancellationToken);
     }
+
+    public Task<IReadOnlyList<CatalogueItemDto>> GetDistrictsAsync(
+        CancellationToken cancellationToken = default) =>
+        _attractionRepository.GetActiveDistrictsAsync(cancellationToken);
+
+    public Task<IReadOnlyList<CatalogueItemDto>> GetInterestsAsync(
+        CancellationToken cancellationToken = default) =>
+        _attractionRepository.GetActiveInterestsAsync(cancellationToken);
 }

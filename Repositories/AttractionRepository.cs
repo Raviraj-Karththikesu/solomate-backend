@@ -159,4 +159,28 @@ public sealed class AttractionRepository
                     .ToArray()
             }).ToArray();
     }
+
+    public async Task<IReadOnlyList<CatalogueItemDto>> GetActiveDistrictsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Districts
+            .AsNoTracking()
+            .Where(d => d.IsActive)
+            .OrderBy(d => d.Name)
+            .ThenBy(d => d.DistrictId)
+            .Select(d => new CatalogueItemDto { Id = d.DistrictId, Name = d.Name })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<CatalogueItemDto>> GetActiveInterestsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Interests
+            .AsNoTracking()
+            .Where(i => i.IsActive)
+            .OrderBy(i => i.Name)
+            .ThenBy(i => i.InterestId)
+            .Select(i => new CatalogueItemDto { Id = i.InterestId, Name = i.Name })
+            .ToListAsync(cancellationToken);
+    }
 }

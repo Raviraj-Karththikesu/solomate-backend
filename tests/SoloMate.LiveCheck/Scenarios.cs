@@ -131,6 +131,7 @@ internal static class Scenarios
             requester.AccessToken, null, 503);
 
         var mode = await a.Call("helping-mode read", "GET", "/api/v1/helpers/helping-mode", helper.AccessToken, null, 200);
+        await a.Call("availability read", "GET", "/api/v1/helpers/availability", helper.AccessToken, null, 200);
         await a.Call("helping-mode on", "PUT", "/api/v1/helpers/helping-mode", helper.AccessToken,
             new { enabled = true, expectedVersion = mode.Str("version"), idempotencyKey = c.Key("mode") }, 200);
         await a.Call("skills replace", "PUT", "/api/v1/helpers/skills", helper.AccessToken,
@@ -182,6 +183,8 @@ internal static class Scenarios
 
         var detail = await a.CallAt("request detail (assigned)", "GET", "/api/v1/help-requests/{requestId}", [requestId], requester.AccessToken, null, 200);
         var assignmentId = detail.Id("assignment", "assignmentId");
+        var mine = await a.Call("my assignments", "GET", "/api/v1/assignments/mine", helper.AccessToken, null, 200);
+        a.Assert(mine.Body.Contains(assignmentId.ToString()), "helper finds the accepted assignment");
         var assignment = await a.CallAt("assignment detail", "GET", "/api/v1/assignments/{assignmentId}", [assignmentId], helper.AccessToken, null, 200);
         var onTheWay = await a.CallAt("assignment ON_THE_WAY", "PATCH", "/api/v1/assignments/{assignmentId}/status", [assignmentId], helper.AccessToken,
             new { status = "ON_THE_WAY", expectedVersion = assignment.Str("version"), idempotencyKey = c.Key("otw") }, 200);
@@ -274,6 +277,10 @@ internal static class Scenarios
         var attractions = await a.CallAt("attraction search", "GET", "/api/v1/attractions", [search], t, null, 200);
         a.Assert(attractions.Body.Contains(cat.Attractions[0].ToString()), "seeded attractions returned");
         await a.CallAt("attraction detail", "GET", "/api/v1/attractions/{attractionId}", [cat.Attractions[0]], t, null, 200);
+        var districts = await a.Call("district catalogue", "GET", "/api/v1/districts", t, null, 200);
+        a.Assert(districts.Body.Contains(cat.DistrictId.ToString()), "seeded district listed");
+        await a.Call("interest catalogue", "GET", "/api/v1/interests", t, null, 200);
+        await a.Call("district catalogue wrong role", "GET", "/api/v1/districts", admin.AccessToken, null, 403);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow.Date);
         object Loc(double lat, double lon) => new { source = "manual", latitude = lat, longitude = lon, gpsConsentGranted = false };
@@ -384,6 +391,9 @@ internal static class Scenarios
 
         await a.Call("anonymous", "GET", root + "/travelers", null, null, 401);
         await a.Call("wrong role", "GET", root + "/travelers", provider.AccessToken, null, 403);
+        await a.Call("discovery preferences read", "GET", root + "/discovery-preferences", t, null, 200);
+        await a.Call("discovery preferences update", "PUT", root + "/discovery-preferences", t,
+            new { discoveryEnabled = true, showOnlineStatus = false, nearMeEnabled = false }, 200);
         var found = await a.CallAt("discovery", "GET", root + "/travelers", [$"searchTerm=LiveCheck {c.Seed.Run}&limit=50"], t, null, 200);
         a.Assert(found.Body.Contains(buddy.Id.ToString(), StringComparison.OrdinalIgnoreCase), "discovery finds seeded travelers");
         await a.CallAt("traveler profile", "GET", root + "/travelers/{travelerId}", [buddy.Id], t, null, 200);
