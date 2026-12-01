@@ -247,8 +247,9 @@ var actions = app.Services
             typeof(ConnectMeMessagesController))
     .ToArray();
 
-Check("API07 - Exactly 25 controller actions",
-    actions.Length == 25);
+// 25 original actions + GET/PUT discovery-preferences (PR #30).
+Check("API07 - Exactly 27 controller actions",
+    actions.Length == 27);
 
 Check("API08 - No DeleteForEveryone endpoint",
     !actions.Any(action =>
@@ -463,8 +464,8 @@ try
                 "get" or "post" or "put" or
                 "patch" or "delete"));
 
-    Check("API09 - Swagger exposes 25 operations",
-        operationCount == 25);
+    Check("API09 - Swagger exposes 27 operations",
+        operationCount == 27);
 
     Check("API10 - Swagger bearer definition",
         swagger.RootElement
