@@ -98,6 +98,9 @@ public static class AuthConstants
         public const string Logout =
             "LOGOUT";
 
+        public const string PasswordChange =
+            "PASSWORD_CHANGE";
+
         public const string RateLimitExceeded =
             "RATE_LIMIT_EXCEEDED";
     }
