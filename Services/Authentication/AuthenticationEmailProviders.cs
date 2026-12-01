@@ -9,6 +9,10 @@ namespace Solo_Mate_backend.Services.Authentication;
 /// <see cref="AuthenticationApiRegistration.AddAuthenticationApiModule"/> so they
 /// replace its fail-closed defaults. Nothing is registered unless configured.
 ///
+/// <c>Authentication:Email:Resend</c>: ApiKey, FromAddress, optional FromName.
+/// Sends through the Resend HTTPS API (https://resend.com). The key must come from
+/// untracked configuration (environment or user secrets), never appsettings.
+///
 /// <c>Authentication:Email:Smtp</c>: Host, Port, FromAddress, optional FromName,
 /// EnableSsl, UserName, Password. Plain (non-TLS) SMTP is allowed only in
 /// Development, for a local catcher such as Mailpit.
@@ -30,8 +34,25 @@ public static class AuthenticationEmailProviders
 
         var section = configuration.GetSection(AuthenticationApiRegistration.Section);
 
+        var resend = section.GetSection("Email:Resend");
         var smtp = section.GetSection("Email:Smtp");
-        if (!string.IsNullOrWhiteSpace(smtp["Host"]))
+        var resendConfigured = !string.IsNullOrWhiteSpace(resend["ApiKey"]);
+        if (resendConfigured && !string.IsNullOrWhiteSpace(smtp["Host"]))
+        {
+            throw new InvalidOperationException(
+                "Configure either Authentication:Email:Resend or Authentication:Email:Smtp, not both.");
+        }
+
+        if (resendConfigured)
+        {
+            services.AddSingleton(ResendEmailOptions.Read(resend));
+            services.AddHttpClient<IEmailDeliveryService, ResendEmailDeliveryService>(client =>
+            {
+                client.BaseAddress = ResendEmailDeliveryService.ApiBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(20);
+            });
+        }
+        else if (!string.IsNullOrWhiteSpace(smtp["Host"]))
         {
             var options = SmtpEmailOptions.Read(smtp, environment.IsDevelopment());
             services.AddSingleton(options);
@@ -155,5 +176,109 @@ public sealed class DevelopmentSkippedCompromisedPasswordChecker : ICompromisedP
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         return Task.FromResult(CompromisedPasswordStatus.NotFound);
+    }
+}
+
+public sealed class ResendEmailOptions
+{
+    public required string ApiKey { get; init; }
+    public required string From { get; init; }
+
+    internal static ResendEmailOptions Read(IConfigurationSection section)
+    {
+        var apiKey = section["ApiKey"]!.Trim();
+        if (!apiKey.StartsWith("re_", StringComparison.Ordinal) || apiKey.Length < 20 ||
+            apiKey.Any(char.IsWhiteSpace))
+        {
+            throw new InvalidOperationException("Authentication Resend API key is invalid.");
+        }
+
+        MailAddress from;
+        try
+        {
+            from = new MailAddress(section["FromAddress"] ?? string.Empty);
+        }
+        catch (FormatException)
+        {
+            throw new InvalidOperationException("Authentication Resend sender address is invalid.");
+        }
+
+        var name = section["FromName"];
+        if (name is not null && (name.Contains('<') || name.Contains('>') || name.Contains('"')))
+        {
+            throw new InvalidOperationException("Authentication Resend sender name is invalid.");
+        }
+
+        return new ResendEmailOptions
+        {
+            ApiKey = apiKey,
+            From = string.IsNullOrWhiteSpace(name) ? from.Address : $"{name.Trim()} <{from.Address}>"
+        };
+    }
+}
+
+/// <summary>
+/// Sends plain-text authentication email through the Resend HTTPS API
+/// (<c>POST https://api.resend.com/emails</c>).
+/// </summary>
+public sealed class ResendEmailDeliveryService : IEmailDeliveryService
+{
+    public static readonly Uri ApiBaseAddress = new("https://api.resend.com/");
+
+    private readonly HttpClient _http;
+    private readonly ResendEmailOptions _options;
+    private readonly ILogger<ResendEmailDeliveryService> _logger;
+
+    public ResendEmailDeliveryService(
+        HttpClient http,
+        ResendEmailOptions options,
+        ILogger<ResendEmailDeliveryService> logger)
+    {
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public async Task SendAsync(EmailDeliveryMessage message, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "emails")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new
+            {
+                from = _options.From,
+                to = new[] { message.RecipientEmail },
+                subject = message.Subject,
+                text = message.Body
+            })
+        };
+        request.Headers.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException
+                                              && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("Resend email delivery failed: {Reason}", exception.GetType().Name);
+            throw AuthServiceException.OperationUnavailable();
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                // Status only: the body can echo addresses. 403 without a verified domain usually
+                // means the recipient is not the Resend account owner's address.
+                _logger.LogWarning("Resend email delivery was rejected with HTTP {Status}.",
+                    (int)response.StatusCode);
+                throw AuthServiceException.OperationUnavailable();
+            }
+        }
     }
 }

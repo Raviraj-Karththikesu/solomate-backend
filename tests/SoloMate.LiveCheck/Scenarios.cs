@@ -92,6 +92,9 @@ internal static class Scenarios
             "register created no account while the breach check is unavailable");
         var unknownChallenge = Guid.NewGuid();
         await a.Call("resend-otp unknown challenge", "POST", "/api/auth/resend-otp", null, new { challengeId = unknownChallenge }, 400);
+        // Same generic answer whether or not an unverified account exists; nothing is sent here.
+        await a.Call("resend-verification unknown email", "POST", "/api/auth/resend-verification", null,
+            new { email = $"livecheck-{c.Seed.Run}-nobody@example.invalid" }, 200);
         await a.Call("verify-email unknown challenge", "POST", "/api/auth/verify-email", null,
             new { challengeId = unknownChallenge, code = "000000" }, 400);
         await a.Call("verify-email malformed code", "POST", "/api/auth/verify-email", null,
