@@ -72,7 +72,9 @@ public sealed partial class AuthService
                                 request.CurrentPassword,
                                 user.PasswordHash))
                         {
-                            throw AuthServiceException.InvalidCredentials();
+                            // 400, not 401: a 401 would make clients treat a mistyped current
+                            // password as an expired session and sign the traveler out.
+                            throw AuthServiceException.InvalidRequest();
                         }
 
                         var now = UtcNow;
