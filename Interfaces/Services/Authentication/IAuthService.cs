@@ -48,6 +48,11 @@ public interface IAuthService
         GoogleSignInRequestDto request,
         CancellationToken cancellationToken = default);
 
+    Task ChangePasswordAsync(
+        Guid authenticatedUserId,
+        ChangePasswordRequestDto request,
+        CancellationToken cancellationToken = default);
+
     Task LogoutAsync(
         Guid authenticatedUserId,
         LogoutRequestDto request,

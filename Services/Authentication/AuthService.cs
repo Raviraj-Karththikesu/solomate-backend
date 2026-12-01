@@ -256,6 +256,25 @@ public sealed partial class AuthService : IAuthService
         throw AuthServiceException.OperationUnavailable();
     }
 
+    public Task ChangePasswordAsync(
+        Guid authenticatedUserId,
+        ChangePasswordRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        return RunSessionOperationAsync(() =>
+        {
+            var userId = _requestContext.GetAuthenticatedUserId();
+            var familyId = _requestContext.GetAuthenticatedSessionFamilyId();
+            if (userId is not Guid actor || actor == Guid.Empty || actor != authenticatedUserId ||
+                familyId is not Guid family || family == Guid.Empty)
+            {
+                throw AuthServiceException.AccessDenied();
+            }
+
+            return ChangePasswordInternalAsync(actor, family, request, cancellationToken);
+        }, cancellationToken);
+    }
+
     public Task LogoutAsync(
         Guid authenticatedUserId,
         LogoutRequestDto request,

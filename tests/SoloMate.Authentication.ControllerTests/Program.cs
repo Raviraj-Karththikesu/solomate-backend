@@ -70,21 +70,21 @@ Test("controller keeps [NonController] so an unmodified host never exposes it", 
     return Task.CompletedTask;
 });
 
-Test("exactly the 11 approved POST routes exist", () =>
+Test("exactly the 12 approved POST routes exist", () =>
 {
     var routes = actions.SelectMany(a => a.GetCustomAttributes<HttpPostAttribute>()).Select(a => a.Template).OrderBy(t => t).ToArray();
-    var expected = new[] { "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "resend-verification", "reset-password", "verify-email", "verify-recovery-otp" };
+    var expected = new[] { "change-password", "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "resend-verification", "reset-password", "verify-email", "verify-recovery-otp" };
     Require(routes.SequenceEqual(expected), "route set " + string.Join(",", routes));
     return Task.CompletedTask;
 });
 
-Test("only logout requires authentication; all others are explicitly anonymous", () =>
+Test("only logout and change-password require authentication; all others are explicitly anonymous", () =>
 {
     foreach (var action in actions)
     {
         var anonymous = action.IsDefined(typeof(AllowAnonymousAttribute));
         var authorize = action.IsDefined(typeof(AuthorizeAttribute));
-        if (action.Name == nameof(AuthController.Logout)) Require(authorize && !anonymous, "logout must be [Authorize]");
+        if (action.Name is nameof(AuthController.Logout) or nameof(AuthController.ChangePassword)) Require(authorize && !anonymous, action.Name + " must be [Authorize]");
         else Require(anonymous && !authorize, action.Name + " must be [AllowAnonymous]");
     }
     Require(!controllerType.IsDefined(typeof(AllowAnonymousAttribute)), "class-level AllowAnonymous");
@@ -156,6 +156,21 @@ Test("logout forwards the single authenticated subject and returns 204", async (
     var c = Controller(service, Authenticated(new Claim("sub", userId.ToString("D"))));
     Require(Status(await c.Logout(new LogoutRequestDto(), default)) == 204, "status");
     Require(service.LastUserId == userId, "user id");
+});
+
+Test("change-password forwards the single authenticated subject and returns 204", async () =>
+{
+    var service = new FakeAuthService();
+    var c = Controller(service, Authenticated(new Claim("sub", userId.ToString("D"))));
+    Require(Status(await c.ChangePassword(new ChangePasswordRequestDto(), default)) == 204, "status");
+    Require(service.LastUserId == userId && service.Calls.Contains("ChangePassword"), "user id");
+});
+
+Test("change-password without an identity is rejected without calling the service", async () =>
+{
+    var service = new FakeAuthService();
+    var result = await Controller(service).ChangePassword(new ChangePasswordRequestDto(), default);
+    Require(Status(result) == 403 && service.Calls.Count == 0, "anonymous change-password");
 });
 
 // ---------- Negative paths ----------
@@ -436,13 +451,13 @@ Test("HTTP: service failure surfaces as problem+json", async () =>
     Require(!body.Contains("a-long-synthetic-password") && !body.Contains("traveler@example.invalid"), "echoed input");
 });
 
-Test("HTTP: Swagger documents all 11 auth operations", async () =>
+Test("HTTP: Swagger documents all 12 auth operations", async () =>
 {
     var (app, client, _) = await StartHost(true);
     await using var _a = app; using var _c = client;
     using var doc = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
     var paths = doc.RootElement.GetProperty("paths").EnumerateObject().Where(p => p.Name.StartsWith("/api/auth/")).ToArray();
-    Require(paths.Length == 11, "path count " + paths.Length);
+    Require(paths.Length == 12, "path count " + paths.Length);
     Require(paths.All(p => p.Value.TryGetProperty("post", out _)), "post operations");
 });
 
@@ -504,6 +519,11 @@ internal sealed class FakeAuthService : IAuthService
     public Task ResetPasswordAsync(ResetPasswordRequestDto r, CancellationToken c = default) => Record("ResetPassword", c, true);
     public Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenRequestDto r, CancellationToken c = default) => Record("Refresh", c, Tokens());
     public Task<AuthResponseDto> GoogleSignInAsync(GoogleSignInRequestDto r, CancellationToken c = default) => Record("Google", c, Tokens());
+    public Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto r, CancellationToken c = default)
+    {
+        LastUserId = userId;
+        return Record("ChangePassword", c, true);
+    }
     public Task LogoutAsync(Guid userId, LogoutRequestDto r, CancellationToken c = default)
     {
         LastUserId = userId;

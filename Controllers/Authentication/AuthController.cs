@@ -120,6 +120,24 @@ public sealed class AuthController : ControllerBase
         ExecuteAsync(() => _authService.GoogleSignInAsync(request, cancellationToken));
 
     [Authorize]
+    [HttpPost("change-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAuthenticatedUserId(out var userId))
+        {
+            return Task.FromResult<IActionResult>(
+                AuthApiErrorMapper.Map(AuthServiceException.AccessDenied(), Response));
+        }
+
+        return ExecuteAsync(() => _authService.ChangePasswordAsync(userId, request, cancellationToken));
+    }
+
+    [Authorize]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
