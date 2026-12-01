@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
@@ -110,5 +111,36 @@ public sealed class AttractionsController : ControllerBase
         }
 
         return Ok(result);
+    }
+
+    // GET: api/v1/districts and api/v1/interests (read-only catalogues for pickers)
+
+    [HttpGet("~/api/v1/districts")]
+    public Task<ActionResult<IReadOnlyList<CatalogueItemDto>>> GetDistricts(
+        CancellationToken cancellationToken) =>
+        GetCatalogueAsync(_attractionService.GetDistrictsAsync, cancellationToken);
+
+    [HttpGet("~/api/v1/interests")]
+    public Task<ActionResult<IReadOnlyList<CatalogueItemDto>>> GetInterests(
+        CancellationToken cancellationToken) =>
+        GetCatalogueAsync(_attractionService.GetInterestsAsync, cancellationToken);
+
+    private async Task<ActionResult<IReadOnlyList<CatalogueItemDto>>> GetCatalogueAsync(
+        Func<CancellationToken, Task<IReadOnlyList<CatalogueItemDto>>> load,
+        CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return Unauthorized();
+        }
+
+        var userId = await _caller.ResolveTravelerUserIdAsync(User, cancellationToken);
+
+        if (!userId.HasValue || userId.Value == Guid.Empty)
+        {
+            return Forbid();
+        }
+
+        return Ok(await load(cancellationToken));
     }
 }

@@ -18,4 +18,10 @@ public interface IAttractionRepository
     Task<AttractionDto?> GetByIdAsync(
         Guid attractionId,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CatalogueItemDto>> GetActiveDistrictsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CatalogueItemDto>> GetActiveInterestsAsync(
+        CancellationToken cancellationToken = default);
 }
