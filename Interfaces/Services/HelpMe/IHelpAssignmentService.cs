@@ -10,6 +10,11 @@ public interface IHelpAssignmentService
         Guid assignmentId,
         CancellationToken cancellationToken);
 
+    /// <summary>The caller's own assignments that are still in progress (as the helper).</summary>
+    Task<IReadOnlyList<AssignmentResponseDto>> GetMineAsync(
+        Guid authenticatedUserId,
+        CancellationToken cancellationToken);
+
     Task<AssignmentResponseDto> UpdateProgressAsync(
         Guid authenticatedUserId,
         UpdateAssignmentProgressRequestDto request,

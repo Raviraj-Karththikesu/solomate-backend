@@ -170,6 +170,20 @@ public sealed class HelpAssignmentService(
         return HelpMeResponseMapper.ToDto(view);
     }
 
+    public async Task<IReadOnlyList<AssignmentResponseDto>> GetMineAsync(Guid authenticatedUserId,
+        CancellationToken cancellationToken)
+    {
+        var actor = await runner.GetActorAsync(authenticatedUserId, cancellationToken);
+        var ids = await assignments.ListActiveIdsByHelperAsync(actor.UserId, cancellationToken);
+        var result = new List<AssignmentResponseDto>();
+        foreach (var id in ids)
+        {
+            var view = await lifecycle.FindAssignmentAsync(id, cancellationToken);
+            if (view is not null) result.Add(HelpMeResponseMapper.ToDto(view));
+        }
+        return result;
+    }
+
     public async Task<AssignmentResponseDto> UpdateProgressAsync(Guid authenticatedUserId,
         UpdateAssignmentProgressRequestDto request, CancellationToken cancellationToken)
     {

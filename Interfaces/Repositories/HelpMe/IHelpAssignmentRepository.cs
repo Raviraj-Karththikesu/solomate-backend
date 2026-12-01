@@ -13,6 +13,10 @@ public interface IHelpAssignmentRepository
         Guid requestId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Guid>> ListActiveIdsByHelperAsync(
+        Guid helperUserId,
+        CancellationToken cancellationToken);
+
     Task<int> CountActiveByHelperAsync(
         Guid helperUserId,
         CancellationToken cancellationToken);
