@@ -70,10 +70,10 @@ Test("controller keeps [NonController] so an unmodified host never exposes it", 
     return Task.CompletedTask;
 });
 
-Test("exactly the 10 approved POST routes exist", () =>
+Test("exactly the 11 approved POST routes exist", () =>
 {
     var routes = actions.SelectMany(a => a.GetCustomAttributes<HttpPostAttribute>()).Select(a => a.Template).OrderBy(t => t).ToArray();
-    var expected = new[] { "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "reset-password", "verify-email", "verify-recovery-otp" };
+    var expected = new[] { "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "resend-verification", "reset-password", "verify-email", "verify-recovery-otp" };
     Require(routes.SequenceEqual(expected), "route set " + string.Join(",", routes));
     return Task.CompletedTask;
 });
@@ -436,13 +436,13 @@ Test("HTTP: service failure surfaces as problem+json", async () =>
     Require(!body.Contains("a-long-synthetic-password") && !body.Contains("traveler@example.invalid"), "echoed input");
 });
 
-Test("HTTP: Swagger documents all 10 auth operations", async () =>
+Test("HTTP: Swagger documents all 11 auth operations", async () =>
 {
     var (app, client, _) = await StartHost(true);
     await using var _a = app; using var _c = client;
     using var doc = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
     var paths = doc.RootElement.GetProperty("paths").EnumerateObject().Where(p => p.Name.StartsWith("/api/auth/")).ToArray();
-    Require(paths.Length == 10, "path count " + paths.Length);
+    Require(paths.Length == 11, "path count " + paths.Length);
     Require(paths.All(p => p.Value.TryGetProperty("post", out _)), "post operations");
 });
 
@@ -499,6 +499,7 @@ internal sealed class FakeAuthService : IAuthService
     public Task VerifyEmailAsync(VerifyOtpRequestDto r, CancellationToken c = default) => Record("VerifyEmail", c, true);
     public Task<OtpChallengeResponseDto> ResendOtpAsync(ResendOtpRequestDto r, CancellationToken c = default) => Record("ResendOtp", c, new OtpChallengeResponseDto());
     public Task<PasswordRecoveryChallengeResponseDto> ForgotPasswordAsync(ForgotPasswordRequestDto r, CancellationToken c = default) => Record("ForgotPassword", c, new PasswordRecoveryChallengeResponseDto { ChallengeId = Guid.NewGuid(), ExpiresAt = DateTime.UtcNow, ResendAvailableAt = DateTime.UtcNow });
+    public Task<OtpChallengeResponseDto> ResendVerificationAsync(ResendVerificationRequestDto r, CancellationToken c = default) => Record("ResendVerification", c, new OtpChallengeResponseDto());
     public Task<PasswordRecoveryResponseDto> VerifyPasswordRecoveryOtpAsync(VerifyOtpRequestDto r, CancellationToken c = default) => Record("VerifyRecovery", c, new PasswordRecoveryResponseDto());
     public Task ResetPasswordAsync(ResetPasswordRequestDto r, CancellationToken c = default) => Record("ResetPassword", c, true);
     public Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenRequestDto r, CancellationToken c = default) => Record("Refresh", c, Tokens());

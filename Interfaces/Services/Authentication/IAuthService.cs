@@ -24,6 +24,14 @@ public interface IAuthService
         ForgotPasswordRequestDto request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Re-issues an email-verification code for an unverified account. The response
+    /// has the same shape whether or not such an account exists.
+    /// </summary>
+    Task<OtpChallengeResponseDto> ResendVerificationAsync(
+        ResendVerificationRequestDto request,
+        CancellationToken cancellationToken = default);
+
     Task<PasswordRecoveryResponseDto> VerifyPasswordRecoveryOtpAsync(
         VerifyOtpRequestDto request,
         CancellationToken cancellationToken = default);

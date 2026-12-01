@@ -61,91 +61,35 @@ public sealed partial class AuthService
                         return null;
                     }
 
-                    var purpose =
-                        AuthConstants.Purposes.PasswordRecovery;
-
-                    var flowState =
-                        await GetOtpFlowStateAsync(
-                            user.UserId,
-                            purpose,
+                    var issued =
+                        await IssueOrReuseEmailChallengeAsync(
+                            user,
+                            AuthConstants.Purposes.PasswordRecovery,
+                            genericResponse.ChallengeId,
+                            UtcNow,
                             transactionCancellationToken);
 
-                    // Never recreate an existing recovery flow
-                    // while the restart policy remains unapproved.
-
-                    if (flowState.Status != OtpFlowStatus.NewFlow)
+                    if (issued is null)
                     {
                         return null;
                     }
 
-                    var now = UtcNow;
-
-                    if (genericResponse.ExpiresAt <= now)
+                    if (issued.OtpCode is not null)
                     {
-                        return null;
+                        await StageAuditEventAsync(
+                            user.UserId,
+                            AuthConstants.AuditEvents.PasswordRecovery,
+                            AuthConstants.AuditResults.Success,
+                            transactionCancellationToken);
                     }
 
-                    var otpCode =
-                        _otpSecurity.GenerateCode();
-
-                    var challenge =
-                        new VerificationChallenge
-                        {
-                            ChallengeId =
-                                genericResponse.ChallengeId,
-
-                            UserId = user.UserId,
-
-                            Purpose = purpose,
-
-                            Channel =
-                                AuthConstants.Channels.Email,
-
-                            DestinationMasked =
-                                MaskEmail(user.Email),
-
-                            CodeVerifierHash =
-                                _otpSecurity.GenerateCodeVerifier(
-                                    genericResponse.ChallengeId,
-                                    user.UserId,
-                                    purpose,
-                                    otpCode),
-
-                            SentAt = responseTime,
-
-                            ExpiresAt = genericResponse.ExpiresAt,
-
-                            Attempts = 0,
-
-                            ResendCount = 0,
-
-                            ConsumedAt = null
-                        };
-
-                    await _challenges.AddAsync(
-                        challenge,
-                        transactionCancellationToken);
-
-                    // Participate in optimistic concurrency
-                    // protection for simultaneous recovery starts.
-
-                    user.UpdatedAt =
-                        user.UpdatedAt.HasValue &&
-                        user.UpdatedAt.Value >= now
-                            ? user.UpdatedAt.Value.AddTicks(1)
-                            : now;
-
-                    await StageAuditEventAsync(
-                        user.UserId,
-                        AuthConstants.AuditEvents.PasswordRecovery,
-                        AuthConstants.AuditResults.Success,
-                        transactionCancellationToken);
+                    var challenge = issued.Challenge;
 
                     return new PasswordRecoveryDelivery
                     {
                         Email = user.Email,
 
-                        OtpCode = otpCode,
+                        OtpCode = issued.OtpCode,
 
                         ExpiresAt = challenge.ExpiresAt,
 
@@ -172,20 +116,25 @@ public sealed partial class AuthService
             return genericResponse;
         }
 
-        await _emailService.SendPasswordRecoveryOtpAsync(
-            delivery.Email,
-            delivery.OtpCode,
-            delivery.ExpiresAt,
-            cancellationToken);
+        if (delivery.OtpCode is not null)
+        {
+            await _emailService.SendPasswordRecoveryOtpAsync(
+                delivery.Email,
+                delivery.OtpCode,
+                delivery.ExpiresAt,
+                cancellationToken);
+        }
 
-        return genericResponse;
+        // A pending flow keeps its challenge id so an already delivered code stays valid.
+        // Ids are random either way, so this does not reveal whether the account exists.
+        return delivery.Response;
     }
 
     private sealed class PasswordRecoveryDelivery
     {
         public required string Email { get; init; }
 
-        public required string OtpCode { get; init; }
+        public required string? OtpCode { get; init; }
 
         public required DateTime ExpiresAt { get; init; }
 

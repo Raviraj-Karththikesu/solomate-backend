@@ -64,6 +64,15 @@ public sealed class AuthController : ControllerBase
         ExecuteAsync(() => _authService.ResendOtpAsync(request, cancellationToken));
 
     [AllowAnonymous]
+    [HttpPost("resend-verification")]
+    [ProducesResponseType(typeof(OtpChallengeResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public Task<IActionResult> ResendVerification(
+        [FromBody] ResendVerificationRequestDto request,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(() => _authService.ResendVerificationAsync(request, cancellationToken));
+
+    [AllowAnonymous]
     [HttpPost("forgot-password")]
     [ProducesResponseType(typeof(PasswordRecoveryChallengeResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]

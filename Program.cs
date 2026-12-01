@@ -88,6 +88,9 @@ if (jwtEnabled)
     // password blocklist and the full rate-limit rule set).
     if (builder.Configuration.GetValue<bool>("Authentication:ApiEnabled"))
     {
+        // Optional SMTP email and the Development-only breach-check opt-out must be
+        // registered first so they replace the module's fail-closed defaults.
+        builder.Services.AddAuthenticationOptionalProviders(builder.Configuration, builder.Environment);
         builder.Services.AddAuthenticationApiModule(builder.Configuration);
         mvc.ConfigureApplicationPartManager(manager =>
             manager.FeatureProviders.Add(

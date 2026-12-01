@@ -14,12 +14,12 @@ public sealed class RegisterRequestDto
     public string Email { get; init; } = string.Empty;
 
     [Required(ErrorMessage = "Password is required.")]
-    [StringLength(128, MinimumLength = 15,
-        ErrorMessage = "Password must contain 15 to 128 characters.")]
+    [StringLength(128, MinimumLength = 8,
+        ErrorMessage = "Password must contain 8 to 128 characters.")]
     public string Password { get; init; } = string.Empty;
 
     [Required(ErrorMessage = "Confirm password is required.")]
-    [StringLength(128, MinimumLength = 15)]
+    [StringLength(128, MinimumLength = 8)]
     [Compare(nameof(Password),
         ErrorMessage = "Passwords do not match.")]
     public string ConfirmPassword { get; init; } = string.Empty;
