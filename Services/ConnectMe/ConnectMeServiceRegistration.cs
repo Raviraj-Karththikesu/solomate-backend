@@ -56,6 +56,10 @@ public static class ConnectMeServiceRegistration
             new ConnectMeCursorProtector(key));
 
         services.TryAddScoped<
+            Solo_Mate_backend.Interfaces.Repositories.ConnectMe.IDiscoveryPreferenceRepository,
+            Solo_Mate_backend.Repositories.ConnectMe.DiscoveryPreferenceRepository>();
+
+        services.TryAddScoped<
             ConnectMeDiscoveryProjectionRepository>();
 
         services.TryAddScoped<

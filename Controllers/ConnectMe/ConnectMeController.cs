@@ -15,10 +15,22 @@ namespace Solo_Mate_backend.Controllers.ConnectMe;
 [Route("api/v1/connect-me")]
 public sealed class ConnectMeController(
     IConnectMeService service,
-    ConnectMeSignalRPublisher publisher) : ControllerBase
+    ConnectMeSignalRPublisher publisher,
+    Solo_Mate_backend.Interfaces.Repositories.ConnectMe.IDiscoveryPreferenceRepository discoveryPreferences)
+    : ControllerBase
 {
     private Guid Actor =>
         ConnectMeApiAttribute.GetActor(User);
+
+    // The caller's own discovery opt-in. Others see a traveler only while this is enabled.
+    [HttpGet("discovery-preferences")]
+    public Task<DiscoveryPreferencesDto> GetDiscoveryPreferences(CancellationToken ct) =>
+        discoveryPreferences.GetAsync(Actor, ct);
+
+    [HttpPut("discovery-preferences")]
+    public Task<DiscoveryPreferencesDto> UpdateDiscoveryPreferences(
+        [FromBody] DiscoveryPreferencesDto request, CancellationToken ct) =>
+        discoveryPreferences.UpsertAsync(Actor, request, ct);
 
     [HttpGet("travelers")]
     public Task<TravelerDiscoveryPageDto> Discover(
