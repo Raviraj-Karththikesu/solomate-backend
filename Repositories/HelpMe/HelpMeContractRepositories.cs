@@ -65,7 +65,9 @@ public sealed class HelpRequestRepository(AppDbContext db) : IHelpRequestReposit
         // Cancelling active assistance is the approved cancellation path outside the forward lifecycle
         // (HelpCancellationPolicy); every other move must follow HelpRequestLifecyclePolicy.
         var allowed = L.HelpRequestLifecyclePolicy.CanTransition(expectedStatus, nextStatus) ||
-                      (nextStatus == L.HelpRequestStatus.Cancelled &&
+                      // Helper withdrawal (back to Searching) is the other approved move out of an
+                      // active assignment.
+                      ((nextStatus == L.HelpRequestStatus.Cancelled || nextStatus == L.HelpRequestStatus.Searching) &&
                        L.HelpRequestLifecyclePolicy.RequiresCancellationApproval(expectedStatus));
         if (!allowed || !HelpMeVersion.TryToRowVersion(expectedVersion, out var version))
             return false;
@@ -83,6 +85,9 @@ public sealed class HelpRequestRepository(AppDbContext db) : IHelpRequestReposit
             E.HelpRequestStatus.Cancelled => await query.ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
                 .SetProperty(x => x.CancelledAt, occurredAt).SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),
+            E.HelpRequestStatus.Searching => await query.ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
+                .SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),
             _ when terminal => await query.ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
                 .SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),

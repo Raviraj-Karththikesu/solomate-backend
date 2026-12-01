@@ -300,12 +300,13 @@ scenarios.Add(("helper withdrawal during assistance", async () =>
     Check(!asRequester.ShouldCommit && asRequester.FailureCode == "NOT_FOUND", "requester cannot withdraw as helper");
     var result = await Use<IHelpCancellationService, Solo_Mate_backend.Services.HelpMe.Transactions.HelpTransactionResult<Solo_Mate_backend.Services.HelpMe.Cancellation.HelpCancellationDecision>>(s =>
         s.WithdrawAssignmentAsync(helper, new WithdrawHelpAssignmentRequestDto { AssignmentId = assignment.AssignmentId, Reason = "Vehicle problem", ExpectedVersion = assignment.Version, IdempotencyKey = Key() }, default));
-    Check(result.ShouldCommit && result.Value!.NewRequestStatus == L.HelpRequestStatus.Cancelled && !result.Value.CanAutomaticallyReassign,
-        $"withdrawal closes request without silent reassignment ({result.FailureCode})");
-    var rows = await seed.QueryAsync(async db => (await db.HelpRequests.SingleAsync(r => r.Id == request)).Status == HelpRequestStatus.Cancelled &&
+    Check(result.ShouldCommit, $"helper withdrawal committed ({result.FailureCode})");
+    var rows = await seed.QueryAsync(async db => (await db.HelpRequests.SingleAsync(r => r.Id == request)).Status == HelpRequestStatus.Searching &&
         (await db.HelpAssignments.SingleAsync(a => a.Id == assignment.AssignmentId)).Status == AssignmentStatus.Cancelled);
-    Check(rows, "request and assignment both CANCELLED");
-    Check(await OutboxCount("help.request.cancelled", request) == 1, "requester notification queued");
+    Check(rows, "assignment CANCELLED and request back to SEARCHING");
+    Check(await OutboxCount("help.request.cancelled", request) == 0, "no false cancelled notification for the requester");
+    Check(await seed.QueryAsync(db => db.HelpOffers.AllAsync(o => o.HelpRequestId != request || o.Status != HelpOfferStatus.Pending)),
+        "withdrawing helper gets no new pending offer");
 }));
 
 // ---------------- HT-11 / HT-14 helping mode and availability ----------------

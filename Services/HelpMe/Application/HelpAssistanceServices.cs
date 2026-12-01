@@ -235,10 +235,10 @@ public sealed class HelpAssignmentService(
 }
 
 /// <summary>
-/// Centralized cancellation: requester cancellation and assigned-helper
-/// withdrawal both close the request (no automatic reassignment), withdraw
-/// pending offers, stop location sharing, record history and queue
-/// notifications in one transaction.
+/// Centralized cancellation. Requester cancellation closes the request. Assigned-helper
+/// withdrawal cancels only the assignment and returns the request to Searching, so matching
+/// offers it to other helpers (never the helper who withdrew). Both withdraw pending offers,
+/// stop location sharing and record history in one transaction.
 /// </summary>
 public sealed class HelpCancellationService(
     HelpMeOperationRunner runner,
@@ -339,21 +339,26 @@ public sealed class HelpCancellationService(
 
                 var pending = (await offers.GetByRequestAsync(snapshot.RequestId, ct))
                     .Where(o => o.Status == L.HelpOfferStatus.Pending).ToList();
-                var events = HelpCancellationNotificationPolicy.CreateEvents(context, pending, now);
+                var resumeSearch = operation.Action == HelpCancellationAction.HelperWithdrawal;
+                var nextStatus = resumeSearch ? L.HelpRequestStatus.Searching : L.HelpRequestStatus.Cancelled;
+                // A withdrawal does not cancel the requester's request, so no "cancelled" event is sent.
+                var events = resumeSearch
+                    ? Array.Empty<HelpNotificationEvent>()
+                    : HelpCancellationNotificationPolicy.CreateEvents(context, pending, now);
 
                 await offers.WithdrawPendingByRequestAsync(snapshot.RequestId, now, ct);
                 if (active is not null &&
                     !await assignments.TryTransitionAsync(active.AssignmentId, active.Status, L.AssignmentStatus.Cancelled,
                         active.Version, now, ct))
                     return HelpMeOperationRunner.Fail("CONCURRENCY_CONFLICT");
-                if (!await requests.TryTransitionAsync(snapshot.RequestId, snapshot.Status, L.HelpRequestStatus.Cancelled,
+                if (!await requests.TryTransitionAsync(snapshot.RequestId, snapshot.Status, nextStatus,
                         snapshot.Version, now, ct))
                     return HelpMeOperationRunner.Fail("CONCURRENCY_CONFLICT");
 
                 lifecycle.AddHistory(new HelpStatusHistory
                 {
                     HelpRequestId = snapshot.RequestId, HelpAssignmentId = active?.AssignmentId,
-                    PreviousRequestStatus = (E.HelpRequestStatus)snapshot.Status, NewRequestStatus = E.HelpRequestStatus.Cancelled,
+                    PreviousRequestStatus = (E.HelpRequestStatus)snapshot.Status, NewRequestStatus = (E.HelpRequestStatus)nextStatus,
                     PreviousAssignmentStatus = active is null ? null : (E.AssignmentStatus)active.Status,
                     NewAssignmentStatus = active is null ? null : E.AssignmentStatus.Cancelled,
                     ActorUserId = actor.UserId, Reason = operation.Reason,
