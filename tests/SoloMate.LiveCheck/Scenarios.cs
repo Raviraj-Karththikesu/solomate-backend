@@ -78,36 +78,35 @@ internal static class Scenarios
         await a.Call("logout", "POST", "/api/auth/logout", user.AccessToken, new { refreshToken = user.RefreshToken }, 204, 200);
         await a.Call("refresh after logout rejected", "POST", "/api/auth/refresh", null, new { refreshToken = user.RefreshToken }, 401);
 
-        // The public OTP, recovery and Google entry points of the existing AuthService fail closed
-        // (OperationUnavailable -> 503) until email delivery, the compromised-password source and Google
-        // sign-in are approved (B-2, P-2, B-5). They must not create any account or challenge.
+        // The OTP and recovery entry points run their real flows (P-14). These hosts configure no
+        // email provider (B-2) and no compromised-password source (P-2), so registration is rejected
+        // by the password policy without creating an account, and recovery commits its challenge but
+        // returns 503 because the code cannot be delivered. Google sign-in stays fail-closed (B-5).
         var email = $"livecheck-{c.Seed.Run}-register@example.invalid";
-        await a.Call("register (fail-closed)", "POST", "/api/auth/register", null, new
+        await a.Call("register (breach check unavailable)", "POST", "/api/auth/register", null, new
         {
             fullName = "LiveCheck Register", email, password = "Lc-Register-Pass-" + c.Seed.Run,
             confirmPassword = "Lc-Register-Pass-" + c.Seed.Run
-        }, 503);
+        }, 400);
         a.Assert(!await c.Seed.QueryAsync(db => db.Users.AnyAsync(u => u.Email == email)),
-            "register created no account while unavailable");
+            "register created no account while the breach check is unavailable");
         var unknownChallenge = Guid.NewGuid();
-        await a.Call("resend-otp (fail-closed)", "POST", "/api/auth/resend-otp", null, new { challengeId = unknownChallenge }, 503);
-        await a.Call("verify-email (fail-closed)", "POST", "/api/auth/verify-email", null,
-            new { challengeId = unknownChallenge, code = "000000" }, 503);
+        await a.Call("resend-otp unknown challenge", "POST", "/api/auth/resend-otp", null, new { challengeId = unknownChallenge }, 400);
+        await a.Call("verify-email unknown challenge", "POST", "/api/auth/verify-email", null,
+            new { challengeId = unknownChallenge, code = "000000" }, 400);
         await a.Call("verify-email malformed code", "POST", "/api/auth/verify-email", null,
             new { challengeId = unknownChallenge, code = "12" }, 400);
 
         var recoveryUser = await c.Seed.UserAsync("recovery");
-        await a.Call("forgot-password (fail-closed)", "POST", "/api/auth/forgot-password", null,
+        await a.Call("forgot-password (email unavailable)", "POST", "/api/auth/forgot-password", null,
             new { email = recoveryUser.Email }, 503);
-        a.Assert(!await c.Seed.QueryAsync(db => db.Set<VerificationChallenge>().AnyAsync(v => v.UserId == recoveryUser.Id)),
-            "forgot-password created no recovery challenge while unavailable");
-        await a.Call("verify-recovery-otp (fail-closed)", "POST", "/api/auth/verify-recovery-otp", null,
-            new { challengeId = unknownChallenge, code = "000000" }, 503);
-        await a.Call("reset-password (fail-closed)", "POST", "/api/auth/reset-password", null, new
+        await a.Call("verify-recovery-otp unknown challenge", "POST", "/api/auth/verify-recovery-otp", null,
+            new { challengeId = unknownChallenge, code = "000000" }, 400);
+        await a.Call("reset-password invalid token", "POST", "/api/auth/reset-password", null, new
         {
             resetToken = "invalid-" + c.Seed.Run, newPassword = "Lc-New-Password-" + c.Seed.Run,
             confirmPassword = "Lc-New-Password-" + c.Seed.Run
-        }, 503);
+        }, 401);
         await a.Call("google sign-in (fail-closed)", "POST", "/api/auth/google", null, new { idToken = "synthetic-id-token" }, 503);
     }
 

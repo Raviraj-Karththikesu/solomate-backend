@@ -187,7 +187,8 @@ public sealed partial class AuthService : IAuthService
         RegisterRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => RegisterInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task<AuthResponseDto> LoginAsync(
@@ -203,21 +204,24 @@ public sealed partial class AuthService : IAuthService
         VerifyOtpRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => VerifyEmailInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task<OtpChallengeResponseDto> ResendOtpAsync(
         ResendOtpRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => ResendOtpInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task<PasswordRecoveryChallengeResponseDto> ForgotPasswordAsync(
         ForgotPasswordRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => ForgotPasswordInternalAsync(
+            request, _requestContext.GetRequiredIpAddressKey(), cancellationToken), cancellationToken);
     }
 
     public Task<PasswordRecoveryResponseDto>
@@ -225,14 +229,16 @@ public sealed partial class AuthService : IAuthService
             VerifyOtpRequestDto request,
             CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => VerifyRecoveryOtpInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task ResetPasswordAsync(
         ResetPasswordRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => ResetPasswordInternalAsync(request, cancellationToken),
+            cancellationToken);
     }
 
     public Task<AuthResponseDto> RefreshTokenAsync(
@@ -266,6 +272,16 @@ public sealed partial class AuthService : IAuthService
             }
 
             return LogoutInternalAsync(actor, family, request, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private static Task RunSessionOperationAsync(
+        Func<Task> operation, CancellationToken cancellationToken)
+    {
+        return RunSessionOperationAsync(async () =>
+        {
+            await operation();
+            return true;
         }, cancellationToken);
     }
 
