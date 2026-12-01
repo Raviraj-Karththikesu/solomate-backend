@@ -24,6 +24,7 @@ if (!File.Exists(dll)) throw new FileNotFoundException("Backend build output not
 
 var only = args.SkipWhile(a => a != "--profile").Skip(1).FirstOrDefault();
 var resultsPath = args.SkipWhile(a => a != "--results").Skip(1).FirstOrDefault();
+var swaggerOut = args.SkipWhile(a => a != "--swagger-out").Skip(1).FirstOrDefault();
 var run = DateTime.UtcNow.ToString("MMddHHmmss", CultureInfo.InvariantCulture) + Convert.ToHexString(RandomNumberGenerator.GetBytes(2)).ToLowerInvariant();
 
 Console.WriteLine($"SoloMate live API check run {run}");
@@ -91,7 +92,7 @@ const string reportOrigin = "LiveCheckOrigin";
 var profiles = new List<LiveProfile>
 {
     new("Core", "SoloMate_LiveCheck_Core_20261129",
-        ["Health", "Authentication", "HelpMe", "Notifications", "TripPlanning", "Administration"], id =>
+        ["Health", "Authentication", "HelpMe", "Notifications", "TripPlanning", "Administration", "Security"], id =>
         {
             var env = Common(id.DatabaseName);
             TripPlanning(env, id);
@@ -184,6 +185,13 @@ try
                 ? s.EnumerateObject().Select(p => p.Name).ToArray() : [];
             api.Assert(schemes.Length > 0, "Swagger documents a JWT bearer security scheme (" + string.Join(",", schemes) + ")");
             var ctx = new Ctx(api, new Seeder(profile.Database, run), profile);
+            ctx.Jwt = (issuer, audience, Convert.FromBase64String(signingKey));
+            if (swaggerOut is not null)
+            {
+                Directory.CreateDirectory(swaggerOut);
+                await File.WriteAllTextAsync(Path.Combine(swaggerOut, $"{profile.Name}.swagger.json"),
+                    await client.GetStringAsync("/swagger/v1/swagger.json"));
+            }
             foreach (var module in profile.Modules)
             {
                 Console.WriteLine($"  -- {module}");
@@ -199,6 +207,7 @@ try
                         case "ConnectMe": ctx.NotificationRecipient = await Scenarios.ConnectMeAsync(ctx); break;
                         case "ServiceProvider": await Scenarios.ServiceProviderAsync(ctx); break;
                         case "HomeProfile": await Scenarios.HomeProfileAsync(ctx); break;
+                        case "Security": await Scenarios.SecurityAsync(ctx); break;
                         case "Notifications":
                             var other = await ctx.UserAsync("nt-provider", Solo_Mate_backend.Enums.UserRole.ServiceProvider);
                             await Scenarios.NotificationsAsync(ctx, ctx.NotificationRecipient

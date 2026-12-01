@@ -306,6 +306,97 @@ Test("Registration: enabled replaces routing with GoogleRoutesService and adds G
     await Task.CompletedTask;
 });
 
+// ---------- Dual-stack connection fallback (real loopback sockets, no internet) ----------
+static (System.Net.Sockets.TcpListener Listener, int Port) Listen()
+{
+    var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    return (listener, ((IPEndPoint)listener.LocalEndpoint).Port);
+}
+static int ClosedPort()
+{
+    var (listener, port) = Listen();
+    listener.Stop();
+    return port;
+}
+static async Task<T> Throws<T>(Func<Task> action) where T : Exception
+{
+    try { await action(); }
+    catch (T expected) { return expected; }
+    throw new InvalidOperationException("Expected " + typeof(T).Name + " but nothing was thrown.");
+}
+
+Test("Connector: an unreachable first address falls back to the reachable one within the attempt window", async () =>
+{
+    var (listener, port) = Listen();
+    try
+    {
+        // 100::/64 is the IPv6 discard prefix: unreachable (black-holed or no route); IPv4 loopback works.
+        var addresses = new[] { IPAddress.Parse("100::1"), IPAddress.Loopback };
+        var started = DateTime.UtcNow;
+        await using var stream = await DualStackConnector.ConnectToAnyAsync(addresses, port, TimeSpan.FromMilliseconds(400), default);
+        Require(DateTime.UtcNow - started < TimeSpan.FromSeconds(3), "fallback must cost the attempt window, not the OS connect timeout");
+        using var accepted = await listener.AcceptTcpClientAsync();
+        Require(accepted.Connected, "the reachable address was connected");
+    }
+    finally { listener.Stop(); }
+});
+
+Test("Connector: families alternate so IPv4 is tried before a second dead IPv6 address", async () =>
+{
+    var (listener, port) = Listen();
+    try
+    {
+        var addresses = new[] { IPAddress.Parse("100::1"), IPAddress.Parse("100::2"), IPAddress.Loopback };
+        var started = DateTime.UtcNow;
+        await using var stream = await DualStackConnector.ConnectToAnyAsync(addresses, port, TimeSpan.FromMilliseconds(600), default);
+        // Order is 100::1, loopback, 100::2: at most one dead attempt (600 ms) before the connection.
+        Require(DateTime.UtcNow - started < TimeSpan.FromMilliseconds(1100), "must not wait on the second IPv6 address");
+    }
+    finally { listener.Stop(); }
+});
+
+Test("Connector: when every address fails an IOException carries the last failure", async () =>
+{
+    var port = ClosedPort();
+    var failure = await Throws<IOException>(async () =>
+        await DualStackConnector.ConnectToAnyAsync(new[] { IPAddress.Loopback, IPAddress.Loopback }, port, TimeSpan.FromMilliseconds(400), default));
+    Require(failure.InnerException is not null, "the last failure is preserved");
+});
+
+Test("Connector: no addresses -> IOException", async () =>
+{
+    await Throws<IOException>(async () =>
+        await DualStackConnector.ConnectToAnyAsync(Array.Empty<IPAddress>(), 443, TimeSpan.FromSeconds(1), default));
+});
+
+Test("Connector: caller cancellation propagates unchanged and is not retried on other addresses", async () =>
+{
+    using var cts = new CancellationTokenSource();
+    cts.Cancel();
+    await Throws<OperationCanceledException>(async () =>
+        await DualStackConnector.ConnectToAnyAsync(new[] { IPAddress.Loopback }, 443, TimeSpan.FromSeconds(5), cts.Token));
+});
+
+Test("Registration: the Google HTTP client uses the dual-stack connect callback", async () =>
+{
+    var settings = new Dictionary<string, string?> { ["GoogleMaps:Routes:Enabled"] = "true", ["GoogleMaps:ApiKey"] = SyntheticKey };
+    var services = new ServiceCollection();
+    services.AddLogging();
+    services.AddTripPlanningModule(TripPlanningApprovedPolicies.CreateWritePolicy(),
+        TripPlanningApprovedPolicies.CreateLifecyclePolicy(), TripPlanningApprovedPolicies.CreateSchedulingOptions());
+    services.AddGoogleMapsIntegration(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+    var provider = services.BuildServiceProvider();
+    using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(GoogleMapsOptions.HttpClientName);
+    var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Http.HttpClientFactoryOptions>>()
+        .Get(GoogleMapsOptions.HttpClientName);
+    var builder = new StubHandlerBuilder(provider);
+    foreach (var action in options.HttpMessageHandlerBuilderActions) action(builder);
+    Require(builder.PrimaryHandler is SocketsHttpHandler { ConnectCallback: not null },
+        "primary handler is a SocketsHttpHandler with the dual-stack ConnectCallback");
+    await Task.CompletedTask;
+});
+
 foreach (var (name, run) in tests)
 {
     try { await run(); passed++; Console.WriteLine("PASS " + name); }
@@ -314,6 +405,15 @@ foreach (var (name, run) in tests)
 Console.WriteLine($"Google Maps adapter results: {passed}/{tests.Count} passed; {tests.Count - passed} failed");
 Console.WriteLine("Network: NONE (scripted handler) | Real credentials: NONE | Billing: NONE | LIVE_EXECUTION: NOT RUN (no approved key)");
 return passed == tests.Count ? 0 : 1;
+
+internal sealed class StubHandlerBuilder(IServiceProvider services) : Microsoft.Extensions.Http.HttpMessageHandlerBuilder
+{
+    public override string? Name { get; set; }
+    public override HttpMessageHandler PrimaryHandler { get; set; } = new HttpClientHandler();
+    public override IList<DelegatingHandler> AdditionalHandlers { get; } = new List<DelegatingHandler>();
+    public override IServiceProvider Services { get; } = services;
+    public override HttpMessageHandler Build() => PrimaryHandler;
+}
 
 internal sealed record CapturedRequest(HttpMethod Method, string Url, Dictionary<string, string> Headers, string? Body);
 

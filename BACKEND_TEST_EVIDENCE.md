@@ -346,3 +346,94 @@ Each host's `/swagger/v1/swagger.json` was fetched, and every listed operation h
 - live Google, FCM, email and object storage (no credentials or approved providers)
 
 `SoloMateDb` was not touched, and no migration file was created or changed.
+
+## Final integration pass (after PR #26 merged as `45ebad5`)
+
+**Baseline verified:**
+- `HEAD` = `origin/feat/backend-completion` = `e438692`.
+- All 9 branch commits are ancestors of `origin/develop` `45ebad5`, and the content is identical.
+- The working tree was clean.
+
+| Command | Result |
+|---|---|
+| `dotnet build tests/SoloMate.LiveCheck -c Release` (with the new security scenario) | 0 warnings, 0 errors |
+| `dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build -- --profile Core` | exit 0, 180/180 (security scenario passed on the first run; no expectation was tuned) |
+| `dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build -- --results <csv> --swagger-out docs/api` (run `11291259451450`) | exit 0, **LIVE CHECK PASSED, 390/390**. Core 75/75, ConnectMe 46/46, ServiceProvider 30/30, HomeProfile 44/44 Swagger operations; 134/135 inventory operations (P-3 not registered); 4/4 ports released; no JWT in the output |
+| Scratch export of `e438692` with the P-12 CORS diff, `dotnet build Solo_Mate-backend.csproj` | 0 warnings, 0 errors (compile check only; the working `Program.cs` was not changed) |
+
+**Security scenario (42 checks, Core host):**
+- **Control:** a forged token with the real key and correct claims is accepted (200).
+- **Rejected tokens (401):**
+  - a malformed token
+  - a token signed with another key
+  - an expired token (issued 20 minutes ago, 10-minute lifetime)
+  - a 24-hour lifetime, above the 15-minute policy
+  - a `SYSTEM_ADMINISTRATOR` role claim on a traveler, against `/admin/users`
+  - a revoked session's unexpired access token (Trip Planning and HelpMe)
+  - a deactivated account's token and its new login
+  - a live administrator restriction: the user's token and new login
+- **Ownership:** another traveler's trip read and start return 404.
+- **Concurrency:** a stale trip `rowVersion` returns 409 and the trip stays `Saved`; a stale HelpMe version returns 409.
+- **Validation:** a HelpMe invalid category returns 400 `application/problem+json` with `INVALID_CATEGORY`; `pageSize=500` returns 400.
+- **Rollback:** a second active help request returns 409 `ACTIVE_REQUEST_EXISTS`, and the request, outbox and history row counts are unchanged.
+
+**Code inspection (no change):**
+- HelpMe outbox rows are staged on the owner's `DbContext` (`StageOutboxEvent`).
+- `HelpMeUnitOfWork` is the single Serializable transaction owner. It refuses nested transactions and retries, and clears tracked changes on rollback.
+
+**Exports:** `docs/api/{Core,ConnectMe,ServiceProvider,HomeProfile}.swagger.json` were scanned and contain no loopback addresses, catalogue names or credentials.
+
+**Inventory:** the `RequestDto` and `ResponseDto` columns come from the live OpenAPI documents (85 operations with a request body or query; 80 with a typed 200/201 response; the rest are untyped `IActionResult` or 204). `LiveStatuses` comes from run `11291259451450`.
+
+## Google Maps live demo (demo key; 2026-12-01)
+
+**Scope:** a supervised demo of the approved plan: the existing adapters, run through the real host. **No source change.** The key was supplied by the Project Lead in chat. It is not recorded in any repository file, and a text scan of the repository, the scratch area and the plans found none. It reached only the demo host's process environment as `GoogleMaps__ApiKey`. **The key was exposed in the chat transcript, so restrict or rotate it.**
+
+**Setup:** the real host (`dotnet bin/Release/net8.0/Solo_Mate-backend.dll`, Development, loopback) on the isolated Core catalogue `SoloMate_LiveCheck_Core_20261129`. Auth API, Trip Planning, `GoogleMaps__Routes__Enabled=true`. Synthetic Colombo catalogue seeded: one district, 2 vetted `Location` rows, 3 attractions, and one synthetic traveler logged in through `POST /api/auth/login`.
+
+| # | Call | Result |
+|---|---|---|
+| 1 | Places API (New) `places:searchText` "Galle Face Green Colombo", sent directly to Google | **HTTP 200**: the place was found with its id and coordinates (6.92379, 79.84493). Places is enabled on the key |
+| 2 | Run 1: `POST /trips/route-estimates` and `POST /trips` with arbitrary start and end coordinates | 400 "Select an approved public catalogue location": validation, **before any Google call** (see finding 2) |
+| 3 | Run 2 (start and end seeded as catalogue Locations): both calls | 503 `Unavailable`, warning "Routing request timed out." (see finding 1). The calls timed out and returned no data |
+| 4 | Direct Routes API `computeRoutes` (curl, Fort to Mount Lavinia) | **HTTP 200 in 0.45 s**: 14,519 m, 2,267 s, polyline. Routes API is enabled with billing |
+| 5 | Free TCP connectivity test, per address | Every IPv6 address of `routes.googleapis.com` and `places.googleapis.com`: **connect failed after 6 s**. Every IPv4 address: **connect OK in about 50 ms** |
+| 6 | Run 3 (`DOTNET_SYSTEM_NET_DISABLEIPV6=1` for the demo process only): `POST /trips/route-estimates` | **200, `routeStatus: "Available"`, `itineraryStatus: "Complete"`, source `GoogleRoutes`**: 21,336 m, 3,532 s, 4 legs (3,021 m / 523 s, 2,097 m / 428 s, 2,982 m / 461 s, 13,236 m / 2,120 s), polyline, a proposed day-1 schedule (08:00 local start), "no live traffic" and "durations are estimates" warnings |
+| 7 | `POST /trips` | **201**. `GET /trips/{id}` returned 200 with the 3 stops and planned arrival and departure times (see finding 3) |
+| 8 | `GET /api/health/ready` | 200 Ready; `optionalDependencies`: routing **Configured** (places: NotRegistered, as it is not wired to any endpoint) |
+| 9 | Local page with the Maps JavaScript API and the backend's polyline | The Google map rendered, with the 284-point route drawn along roads and markers A to E. Maps JavaScript is enabled on the key (no auth failure); 2 map loads |
+
+**Billable request count:** 1 Places + 4 Routes (2 timed out) + 2 map loads = **7 of the 8** budgeted. The timed-out Routes calls may or may not have been billed by Google.
+
+**Findings**
+
+1. **Dual-stack connection fallback (defect; FIXED, see the next section).** On a network where IPv6 is unreachable, the .NET HTTP client tries the dead IPv6 addresses first and exhausts the adapter's 20 s limit, so routing returns Unavailable even though Google is healthy. It is fail-closed and honest, but not robust. The demo worked around it with a process-scoped runtime switch (`DOTNET_SYSTEM_NET_DISABLEIPV6=1`). **Proposed fix (needs approval):** give the named HTTP client in `GoogleMapsRegistration` a short per-address connect timeout, or a `ConnectCallback` that falls back from IPv6 to IPv4 (no new package), plus an offline test.
+2. **Start and end must be catalogue Locations.** `PublicRouteLocationRepository.FindPublicWaypointAsync` requires an exact match to an active `Location` row, so only vetted points are ever sent to Google. This is by design. Trips on free-form GPS coordinates are rejected (400), so the client must send catalogue locations.
+3. **Saved trips carry no distance.** `TripRepository` returns `summary.totalDistanceMeters`, `totalTravelDurationSeconds` and `lastCalculatedAtUtc` as `null`. There are no columns for them. Distances and durations exist only in the `route-estimates` preview. Showing them for saved trips needs a schema change or a recompute on read (Project Lead decision).
+4. **Opening hours.** The schedule warned "Opening hours are unverified" for the seeded attractions. Real opening hours need a data source (Places could supply them once `GooglePlaceId` exists, P-8).
+5. **Home dashboard shows no distances.** Its upcoming-trip DTOs have no distance fields, so there is nothing to display there.
+6. **Places is not exposed.** The adapter is wired for DI but no endpoint uses it, and the `GooglePlaceId` column is missing (P-8). The probe above proves the key can serve it.
+7. **Demo-key limits observed:** Routes, Places (New) and Maps JavaScript are all enabled, with no referrer or IP block seen from `127.0.0.1`. Quota and billing figures cannot be seen from the API. **Not yet verified:** that the key is restricted for production, and what its quota is.
+
+**Status:** Google Routes through the backend is **LIVE_VERIFIED** for route preview and trip creation (one supervised run, on a network where IPv6 was disabled for the process). Places is verified at the provider level only. Nothing was committed, and the live-check expectations (503 for routing operations) are unchanged.
+
+## Fix: dual-stack connection fallback for the Google HTTP client (finding 1 above; Project Lead approved)
+
+**Cause (proved):** on a network where IPv6 is unreachable, the default connector tried the dead IPv6 addresses first and used up the adapter's 20 s budget, so routing returned Unavailable although Google answered a direct call in 0.45 s.
+
+**Change (module-owned, no new package, no `Program.cs` change):**
+- New `Services/TripPlanning/GoogleMaps/DualStackConnector.cs`. It tries the resolved addresses with alternating families, each within a 3 s attempt window. Caller cancellation propagates unchanged; if every address fails, an `IOException` carrying the last failure is thrown, which the adapter already reports as "Routing provider is unavailable". Socket-creation failures (no IPv6 stack) fall through to the next address.
+- `GoogleMapsRegistration`: the named HTTP client now uses `SocketsHttpHandler { ConnectCallback = DualStackConnector.ConnectAsync, PooledConnectionLifetime = 5 min }`. TLS, certificate validation, headers and the key are still handled by the HTTP stack, so the security properties are unchanged.
+- 6 new offline checks in `tests/SoloMate.GoogleMaps.AdapterTests` (real loopback sockets, no internet): fallback past an unreachable address within the window; family alternation (no wait on a second dead IPv6 address); all-fail returns `IOException` with the inner failure; empty list; caller cancellation propagates; the registration wires the callback.
+
+| Command | Result |
+|---|---|
+| `dotnet build Solo_Mate-backend.slnx` | 0 warnings, 0 errors |
+| `dotnet run --project tests/SoloMate.GoogleMaps.AdapterTests` | exit 0, **34/34** (28 existing + 6 new) |
+| Live: real host, key in the process environment only, `DOTNET_SYSTEM_NET_DISABLEIPV6` **not set**, one `POST /api/v1/trips/route-estimates` | **200 in 3.8 s**: `routeStatus: "Available"`, `itineraryStatus: "Complete"`, source `GoogleRoutes`, 17,090 m, 2,819 s, 3 legs, polyline. Before the fix the same call timed out at 20 s. The first connection spends about 3 s on the dead IPv6 address, then falls back and the connection is pooled |
+| TripPlanning Controller / Component / HomeAdapter, Health, Authentication controller | exit 0: 28/28, Failed 0, 5/5, 19 checks, 36/36 |
+| `tests/SoloMate.LiveCheck` (Google disabled, as before) | exit 0, **389/389**, 134/135 operations, 4/4 ports released. The count is 1 below the earlier 390 because the notification-inbox poll loop records each poll and one fewer poll was needed; the per-check results are otherwise identical |
+
+**Call accounting:** the earlier demo used 7 of the 8 budgeted billable requests. This verification made 1 more Routes request, so 8 in total (the 2 timed-out calls may not have been billed).
+
+**Still not done (separate decisions):** saved trips carry no distance or duration (finding 3); Places is not exposed (P-8); a restricted production key, billing and quota are not set up; the live check keeps expecting 503 for routing because Google stays disabled in it.
