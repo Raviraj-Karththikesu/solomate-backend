@@ -73,6 +73,10 @@ builder.Services.AddScoped<IUserService, UserService>();
 // Explicit opt-in for controlled development testing.
 var jwtEnabled = builder.Configuration.GetValue<bool>("Jwt:Enabled");
 
+// Development-only shared catalogue for the module database guards (see LocalRuntimeDatabase).
+var localRuntimeDatabase = Solo_Mate_backend.Configurations.LocalRuntimeDatabase.Resolve(
+    builder.Configuration, builder.Environment.IsDevelopment());
+
 if (jwtEnabled)
 {
     if (!builder.Environment.IsDevelopment())
@@ -162,7 +166,8 @@ if (serviceProvidersEnabled)
         jwtEnabled);
 
     var providerGuard = new ProviderDatabaseGuard(
-        builder.Configuration);
+        builder.Configuration,
+        localRuntimeDatabase);
 
     providerGuard.ValidateConnection(
         builder.Configuration.GetConnectionString("SoloMate")
@@ -264,7 +269,7 @@ if (profileDemoEnabled)
             StringComparison.OrdinalIgnoreCase) ||
         !string.Equals(
             demoConnection.InitialCatalog,
-            "SoloMateDb_ProfileIntegration_e31526b_Recovery",
+            localRuntimeDatabase ?? "SoloMateDb_ProfileIntegration_e31526b_Recovery",
             StringComparison.OrdinalIgnoreCase) ||
         !demoConnection.IntegratedSecurity ||
         !string.IsNullOrEmpty(demoConnection.AttachDBFilename))
@@ -312,7 +317,8 @@ if (connectMeEnabled)
     await ConnectMeRuntimeDatabaseGuard.VerifyAsync(
         connectMeScope.ServiceProvider
             .GetRequiredService<AppDbContext>(),
-        app.Lifetime.ApplicationStopping);
+        app.Lifetime.ApplicationStopping,
+        localRuntimeDatabase);
 
     _ = connectMeScope.ServiceProvider.GetRequiredService<
         Solo_Mate_backend.Interfaces.Services.ConnectMe.IConnectMeService>();
