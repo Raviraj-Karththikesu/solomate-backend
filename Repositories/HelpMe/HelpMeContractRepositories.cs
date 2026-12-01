@@ -148,6 +148,15 @@ public sealed class HelpAssignmentRepository(AppDbContext db) : IHelpAssignmentR
     public async Task<HelpAssignmentSnapshot?> GetByRequestIdAsync(Guid requestId, CancellationToken cancellationToken) =>
         (await db.HelpAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.HelpRequestId == requestId, cancellationToken))?.ToSnapshot();
 
+    public async Task<IReadOnlyList<Guid>> ListActiveIdsByHelperAsync(Guid helperUserId, CancellationToken cancellationToken) =>
+        await db.HelpAssignments.AsNoTracking()
+            .Where(x => x.HelperUserId == helperUserId &&
+                (x.Status == E.AssignmentStatus.Assigned || x.Status == E.AssignmentStatus.OnTheWay ||
+                 x.Status == E.AssignmentStatus.Arrived))
+            .OrderByDescending(x => x.AssignedAt)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
     public Task<int> CountActiveByHelperAsync(Guid helperUserId, CancellationToken cancellationToken) =>
         db.HelpAssignments.CountAsync(x => x.HelperUserId == helperUserId &&
             (x.Status == E.AssignmentStatus.Assigned || x.Status == E.AssignmentStatus.OnTheWay ||

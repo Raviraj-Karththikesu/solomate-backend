@@ -14,6 +14,11 @@ public interface IHelpingModeService
         UpdateHelpingModeRequestDto request,
         CancellationToken cancellationToken);
 
+    /// <summary>The caller's availability and its current version (needed for the next update).</summary>
+    Task<HelperAvailabilityResponseDto> GetAvailabilityAsync(
+        Guid authenticatedUserId,
+        CancellationToken cancellationToken);
+
     Task<HelperAvailabilityResponseDto> UpdateAvailabilityAsync(
         Guid authenticatedUserId,
         UpdateHelperAvailabilityRequestDto request,

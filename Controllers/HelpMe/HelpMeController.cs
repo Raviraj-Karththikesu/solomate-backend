@@ -120,6 +120,10 @@ public sealed class HelpMeController(
         CancellationToken cancellationToken) =>
         Ok(await helpingMode.UpdateAsync(UserId(), body, cancellationToken));
 
+    [HttpGet("helpers/availability")]
+    public async Task<ActionResult<HelperAvailabilityResponseDto>> GetAvailability(CancellationToken cancellationToken) =>
+        Ok(await helpingMode.GetAvailabilityAsync(UserId(), cancellationToken));
+
     /// <summary>Availability and consented location heartbeat (spec: helpers/availability + helpers/location).</summary>
     [HttpPut("helpers/availability")]
     public async Task<ActionResult<HelperAvailabilityResponseDto>> UpdateAvailability(
@@ -157,6 +161,11 @@ public sealed class HelpMeController(
         {
             OfferId = offerId, Accept = accept, ExpectedVersion = body.ExpectedVersion, IdempotencyKey = body.IdempotencyKey
         }, cancellationToken));
+
+    [HttpGet("assignments/mine")]
+    public async Task<ActionResult<IReadOnlyList<AssignmentResponseDto>>> GetMyAssignments(
+        CancellationToken cancellationToken) =>
+        Ok(await assignments.GetMineAsync(UserId(), cancellationToken));
 
     [HttpGet("assignments/{assignmentId:guid}")]
     public async Task<ActionResult<AssignmentResponseDto>> GetAssignment(Guid assignmentId, CancellationToken cancellationToken) =>

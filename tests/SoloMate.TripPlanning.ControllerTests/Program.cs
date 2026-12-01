@@ -271,4 +271,8 @@ sealed class AttractionStub : IAttractionService
         CancellationToken cancellationToken = default) => Task.FromResult(new PagedResultDto<AttractionDto>());
     public Task<AttractionDto?> GetByIdAsync(Guid attractionId,
         CancellationToken cancellationToken = default) => Task.FromResult<AttractionDto?>(null);
+    public Task<IReadOnlyList<CatalogueItemDto>> GetDistrictsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CatalogueItemDto>>(Array.Empty<CatalogueItemDto>());
+    public Task<IReadOnlyList<CatalogueItemDto>> GetInterestsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<CatalogueItemDto>>(Array.Empty<CatalogueItemDto>());
 }

@@ -27,13 +27,18 @@ public sealed class ProviderDatabaseGuard
         "20261122162030_AccountRestrictionFoundation"
     };
 
+    private readonly string _approvedDatabaseName;
     private readonly string _dataSource;
     private readonly string _serverName;
     private readonly Guid _databaseGuid;
 
-    public ProviderDatabaseGuard(IConfiguration configuration)
+    public ProviderDatabaseGuard(
+        IConfiguration configuration,
+        string? approvedDatabaseOverride = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+
+        _approvedDatabaseName = approvedDatabaseOverride ?? ApprovedDatabaseName;
 
         var section = configuration.GetSection(
             "ServiceProviders:ApprovedDatabase");
@@ -104,7 +109,7 @@ public sealed class ProviderDatabaseGuard
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(
                 sql.InitialCatalog,
-                ApprovedDatabaseName,
+                _approvedDatabaseName,
                 StringComparison.Ordinal) ||
             sql.AttachDBFilename.Length != 0 ||
             sql.FailoverPartner.Length != 0 ||
@@ -123,7 +128,7 @@ public sealed class ProviderDatabaseGuard
                 serverName,
                 _serverName,
                 StringComparison.OrdinalIgnoreCase) ||
-            databaseName != ApprovedDatabaseName ||
+            databaseName != _approvedDatabaseName ||
             databaseGuid != _databaseGuid)
         {
             throw Rejected();

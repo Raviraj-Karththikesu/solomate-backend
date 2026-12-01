@@ -26,9 +26,12 @@ public static class ConnectMeRuntimeDatabaseGuard
 
     public static async Task VerifyAsync(
         AppDbContext db,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? approvedDatabaseOverride = null)
     {
         ArgumentNullException.ThrowIfNull(db);
+
+        var approvedDatabase = approvedDatabaseOverride ?? ApprovedDatabase;
 
         if (!db.Database.IsSqlServer())
         {
@@ -47,7 +50,7 @@ public static class ConnectMeRuntimeDatabaseGuard
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(
                 settings.InitialCatalog,
-                ApprovedDatabase,
+                approvedDatabase,
                 StringComparison.Ordinal) ||
             !settings.IntegratedSecurity ||
             !string.IsNullOrWhiteSpace(
@@ -76,7 +79,7 @@ public static class ConnectMeRuntimeDatabaseGuard
             if (actualDatabase is not string name ||
                 !string.Equals(
                     name,
-                    ApprovedDatabase,
+                    approvedDatabase,
                     StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
