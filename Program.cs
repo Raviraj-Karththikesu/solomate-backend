@@ -29,13 +29,35 @@ mvc.ConfigureApplicationPartManager(manager =>
         new TripPlanningControllerFeatureProvider(tripPlanningEnabled)));
 builder.Services.AddSignalR();
 
-// CORS
+// CORS (P-12): explicit origin allowlist from `Cors:AllowedOrigins:{n}`. When unset,
+// Development keeps the Angular dev server and other environments allow no origins.
+// Each entry must be an exact http(s) origin (no wildcard or path).
+var corsOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() is { Length: > 0 } configuredOrigins
+        ? configuredOrigins
+        : builder.Environment.IsDevelopment()
+            ? ["http://localhost:4200"]
+            : [];
+
+foreach (var origin in corsOrigins)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) ||
+        (originUri.Scheme != Uri.UriSchemeHttp && originUri.Scheme != Uri.UriSchemeHttps) ||
+        origin.Contains('*') ||
+        originUri.GetLeftPart(UriPartial.Authority) != origin.TrimEnd('/'))
+    {
+        throw new InvalidOperationException(
+            "Cors:AllowedOrigins entries must be exact http(s) origins.");
+    }
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("SoloMateCors", policy =>
     {
         policy
-            .WithOrigins("http://localhost:4200")
+            .WithOrigins(corsOrigins.Select(o => o.TrimEnd('/')).ToArray())
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
