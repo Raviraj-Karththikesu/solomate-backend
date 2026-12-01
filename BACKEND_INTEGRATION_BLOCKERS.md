@@ -311,3 +311,6 @@ Each adapter needs three things first:
 3. Possibly a NuGet package, which needs approval under the AGENTS.md rules.
 
 These are the B-2, B-5, B-9 and B-6 items.
+
+### B-4 update (2026-12-01)
+A demo key was exercised in a supervised run: Routes, Places (New) and Maps JavaScript are enabled and Routes returned real data through the host. The IPv6 connect defect it exposed is fixed (`DualStackConnector`). Still needed: a restricted production key (API, IP and site restrictions), billing and quota alerts, saved-trip distance storage, and the P-8 migration to expose Places. The demo key was exposed in chat and should be restricted or rotated.

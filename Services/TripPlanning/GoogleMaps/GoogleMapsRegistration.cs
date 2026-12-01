@@ -32,7 +32,13 @@ public static class GoogleMapsRegistration
 
         services.AddSingleton(new GoogleMapsOptions(key.Trim(), TimeSpan.FromSeconds(seconds), language, region));
         services.TryAddSingleton(TimeProvider.System);
-        services.AddHttpClient(GoogleMapsOptions.HttpClientName);
+        // Dual-stack fallback: a dead IPv6 (or IPv4) path must not consume the request budget.
+        services.AddHttpClient(GoogleMapsOptions.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                ConnectCallback = DualStackConnector.ConnectAsync,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            });
         if (routes) services.Replace(ServiceDescriptor.Scoped<IRoutingService, GoogleRoutesService>());
         if (places) services.TryAddScoped<IPlaceDetailsProvider, GooglePlacesService>();
         return services;

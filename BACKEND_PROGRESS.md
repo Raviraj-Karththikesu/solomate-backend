@@ -208,3 +208,11 @@ PR #26 merged `feat/backend-completion` into `develop` as `45ebad5`. It contains
 6. **`FINAL_BACKEND_HANDOVER.md` written**, with module status, frontend contracts, the configuration reference, the Google Maps live plan, the definition-of-complete status and the ordered decision list.
 
 **Next:** Project Lead authorization to commit; then B-4 (Google key) per handover section 7; then decisions P-14, P-12, P-13, B-9 and B-6.
+
+### Google Maps live demo and dual-stack fix (2026-12-01)
+
+**Demo (Project Lead approved the plan):** a demo key was exercised through the real host. Route preview and trip create returned real Google data, and the Maps JavaScript page drew the route. The key was never written to a file, and the scratch demo programs were removed. The key was exposed in chat, so it should be restricted or rotated.
+
+**Defect found and fixed (Project Lead approved):** on a network with unreachable IPv6, the Google HTTP client timed out. Fix: `DualStackConnector` and its registration. 6 new offline tests (34/34), the full live check 389/389, and one live route call returning 200 in 3.8 s with no workaround.
+
+**Open:** saved-trip distance storage (schema decision), Places exposure (P-8), a restricted production key with billing and quota, and a decision on updating the live-check expectations for routing. All changes are uncommitted and awaiting authorization.

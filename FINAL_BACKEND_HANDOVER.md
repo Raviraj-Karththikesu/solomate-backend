@@ -28,7 +28,7 @@ Status levels: IMPLEMENTED · BUILD_VERIFIED · TEST_VERIFIED · RUNTIME_VERIFIE
 | System Administration | 17 | **LIVE_VERIFIED** (all 17), incl. live restriction that revokes the user's access | Core host | Admin Release 08 suites need `SOLOMATE_ADMIN_APPROVED_SERVER`; P-4 stale default suite |
 | Service Provider | 17 | **LIVE_VERIFIED** for profile, listings, categories, dashboard, document and media reads. **PROJECT_LEAD_APPROVAL_REQUIRED** for profile and listing submission (409 PolicyPending). **DEPENDENCY_BLOCKED** for uploads and media delete (503) | ServiceProvider host | P-16 submission rules; B-6 storage/scanner; P-9 upload policy values; P-10 schedule/archive; P-17 document delete |
 | Health & Swagger | 3 | **LIVE_VERIFIED** on all 4 hosts; JWT Bearer scheme documented | all hosts | — |
-| Google Maps adapters | — | **TEST_VERIFIED** offline (28/28: request shape, field masks, errors, timeout, cancellation). Live **not run** | — | B-4: key expected from the Project Lead; then a supervised live call (section 7) |
+| Google Maps adapters | — | **TEST_VERIFIED** offline (34/34: request shape, field masks, errors, timeout, cancellation, dual-stack connect fallback). **LIVE_VERIFIED** once (2026-12-01, demo key): route preview 200 `Available`, trip create 201, Places search 200 at provider level | Supervised runs only; the live check still expects 503 for routing because Google is disabled there | Production key, restrictions, billing and quota (B-4); saved-trip distance storage; P-8 for Places |
 
 **Totals:** 135 source operations. **134 live-called on the real host** with their expected status; 1 is not registered (P-3).
 
@@ -39,7 +39,7 @@ Status levels: IMPLEMENTED · BUILD_VERIFIED · TEST_VERIFIED · RUNTIME_VERIFIE
 | `tests/SoloMate.LiveCheck`, run `11291259451450` (Release, 4 real hosts, 4 isolated catalogues) | **390/390**, inventory coverage complete, 4/4 hosts stopped with ports released |
 | Earlier live run `1129121719e055` (before the security scenario) | 348/348 |
 | Connect Me runtime harness (Release, real host, SignalR) | 343/343 |
-| Regression: Jwt component 61, TripPlanning controller 28/28 + component + home adapter 5/5, Admin components 67, Auth controller 36/36, HelpMe SQL 113/113, Notifications SQL 74/74, Google adapters 28/28, Provider assets 49/49, Health 19 | all exit 0 |
+| Regression: Jwt component 61, TripPlanning controller 28/28 + component + home adapter 5/5, Admin components 67, Auth controller 36/36, HelpMe SQL 113/113, Notifications SQL 74/74, Google adapters 34/34, Provider assets 49/49, Health 19 | all exit 0 |
 | `dotnet build Solo_Mate-backend.slnx` + all 17 test projects | 0 warnings, 0 errors |
 | Not runnable here | Jwt SQL (catalogue exists, the harness refuses reuse), TripPlanning SQL ×3 (catalogue absent), Admin Release 08 (`SOLOMATE_ADMIN_APPROVED_SERVER`) |
 
@@ -124,9 +124,17 @@ dotnet run --project tests/SoloMate.LiveCheck -c Release --no-build -- [--profil
 
 Safe setup: use `dotnet user-secrets` (Development) or the hosting platform's secret store. Never put values in `appsettings*.json` or the repository. Rotate any key that is ever printed or committed.
 
-## 7. Google Maps live integration (when the key arrives)
+## 7. Google Maps live integration
+**Status:** a supervised live run was done on 2026-12-01 with a demo key (details in `BACKEND_TEST_EVIDENCE.md`):
+- Route preview and trip create returned real Google data through the real host.
+- The Maps JavaScript map rendered the returned route.
+- The run found a connection defect, since fixed: `DualStackConnector` is now wired into the Google HTTP client.
+- After the fix, one live route call returned 200 `Available` in 3.8 s with no workaround.
+
+Still open before production: a restricted production key with billing and quota alerts, saved-trip distance storage (schema decision), and exposing Places (P-8). The steps below remain the procedure for any new key.
+
 1. Store the key only as `GoogleMaps__ApiKey` (user secrets or environment), restricted to the Routes and Places (New) APIs.
-2. Run the offline suite first: `dotnet run --project tests/SoloMate.GoogleMaps.AdapterTests` (28/28).
+2. Run the offline suite first: `dotnet run --project tests/SoloMate.GoogleMaps.AdapterTests` (34/34).
 3. Start the Core live-check host profile with `GoogleMaps__Routes__Enabled=true`. Then make **one** supervised `POST /api/v1/trips/route-estimates` with a 2-stop Colombo route, followed by one trip create.
 4. Record the returned distance, duration and status in `BACKEND_TEST_EVIDENCE.md`, and update the live-check expectations for the routing-dependent operations from 503 to 200/201.
 5. Places stays unexposed until P-8 (the `GooglePlaceId` column) is approved.
@@ -161,8 +169,8 @@ No backend source file, `Program.cs`, schema or configuration was changed.
 | 10 | Positive and negative tests pass | Met (390/390 live, 343/343 Connect Me, regression green) |
 | 11 | Live API tests on isolated databases | Met |
 | 12 | Health readiness accurate | Met (database + pending migrations; optional dependencies listed in Development) |
-| 13 | Google adapters pass offline tests | Met (28/28) |
-| 14 | Google live integration verified | **Not met**: waiting for the key (section 7) |
+| 13 | Google adapters pass offline tests | Met (34/34) |
+| 14 | Google live integration verified | **Partly met**: one supervised live run with a demo key succeeded (section 7). Production key, restrictions, billing and quota are still open |
 | 15 | No unexplained blockers | Met: every remaining blocker is listed with an owner in `BACKEND_INTEGRATION_BLOCKERS.md` |
 | 16 | Source and test evidence prepared | Met |
 
