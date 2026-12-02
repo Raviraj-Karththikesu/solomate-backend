@@ -63,6 +63,13 @@ public static class ConnectMeFingerprint
                     Quote(request.Contact.PhoneNumber)
                 }));
 
+        // Appended only when present so fingerprints of every
+        // existing message kind stay byte-for-byte unchanged.
+        if (request.TripId.HasValue)
+        {
+            fields.Add(Id(request.TripId.Value));
+        }
+
         return Hash(fields);
     }
 

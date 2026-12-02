@@ -76,6 +76,13 @@ public static class MessagePayloadValidator
                 ValidateOptionalText(request.Text);
                 break;
 
+            case "TripShare":
+                ConnectMeValidator.ValidateId(
+                    request.TripId, nameof(request.TripId));
+                ValidateUnusedPayload(request, false, false, false);
+                ValidateOptionalText(request.Text);
+                break;
+
             default:
                 throw new ValidationException(
                     "Unsupported message kind.");
@@ -164,7 +171,8 @@ public static class MessagePayloadValidator
         if ((!allowAttachments &&
              request.AttachmentIds.Count > 0) ||
             (!allowLocation && request.Location != null) ||
-            (!allowContact && request.Contact != null))
+            (!allowContact && request.Contact != null) ||
+            (request.TripId != null && request.Kind != "TripShare"))
         {
             throw new ValidationException(
                 "Payload does not match the message kind.");

@@ -216,7 +216,7 @@ public sealed class ConnectMeMessageHistoryRepository
         if (request.Kind is not null &&
             request.Kind is not
                 ("Text" or "Image" or "Pdf" or
-                 "Location" or "Contact"))
+                 "Location" or "Contact" or "TripShare"))
         {
             throw new ValidationException(
                 "Invalid message kind filter.");
@@ -511,6 +511,12 @@ public sealed class ConnectMeMessageHistoryRepository
                 Contact = !deleted &&
                     message.Kind == "Contact"
                         ? ReadPayload<ContactPayloadDto>(
+                            message.PayloadJson)
+                        : null,
+
+                TripShare = !deleted &&
+                    message.Kind == "TripShare"
+                        ? ReadPayload<TripSharePayloadDto>(
                             message.PayloadJson)
                         : null,
 

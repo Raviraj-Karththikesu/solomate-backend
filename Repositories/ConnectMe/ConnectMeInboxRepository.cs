@@ -290,6 +290,7 @@ public sealed class ConnectMeInboxRepository
                                 "Pdf" => "PDF",
                                 "Location" => "Location",
                                 "Contact" => "Contact",
+                                "TripShare" => "Trip plan",
                                 _ => null
                             };
                 }

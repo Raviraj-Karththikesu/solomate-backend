@@ -25,4 +25,7 @@ public sealed class SendMessageRequestDto
     public LocationPayloadDto? Location { get; init; }
 
     public ContactPayloadDto? Contact { get; init; }
+
+    /// <summary>The sender's own saved trip, for kind TripShare.</summary>
+    public Guid? TripId { get; init; }
 }
