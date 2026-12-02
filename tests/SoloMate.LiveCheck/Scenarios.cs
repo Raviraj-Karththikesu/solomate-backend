@@ -405,6 +405,7 @@ internal static class Scenarios
             new { districtId = placeDistrict, name = placeName + " bad", latitude = 123, longitude = 80.6 }, 400);
         await a.Call("place create wrong role", "POST", "/api/v1/admin/places", reporter.AccessToken,
             new { districtId = placeDistrict, name = placeName + " role", latitude = 7, longitude = 80 }, 403);
+        await a.Call("place districts", "GET", "/api/v1/admin/places/districts", t, null, 200);
         await a.CallAt("place detail", "GET", "/api/v1/admin/places/{id}", [placeId], t, null, 200);
         await a.CallAt("place list", "GET", "/api/v1/admin/places", ["search=" + Uri.EscapeDataString(placeName) + "&page=1&pageSize=20"], t, null, 200);
         await a.CallAt("place update", "PUT", "/api/v1/admin/places/{id}", [placeId], t,

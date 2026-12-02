@@ -23,6 +23,11 @@ public sealed class AdminPlacesController(IAdminPlaceService service) : Controll
         [FromQuery] AdminPlaceQuery query, CancellationToken ct) =>
         Ok(await service.ListAsync(User, query, ct));
 
+    /// <summary>Active districts for the place form.</summary>
+    [HttpGet("districts")]
+    public async Task<ActionResult<IReadOnlyList<AdminDistrictDto>>> Districts(CancellationToken ct) =>
+        Ok(await service.ListDistrictsAsync(User, ct));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<AdminPlaceDto>> Get(Guid id, CancellationToken ct) =>
         Ok(await service.GetAsync(User, id, ct));

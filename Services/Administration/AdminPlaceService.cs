@@ -77,8 +77,17 @@ public sealed class AdminPlaceQuery
     public int PageSize { get; init; } = 20;
 }
 
+/// <summary>An active district an administrator can place a catalogue place in.</summary>
+public sealed class AdminDistrictDto
+{
+    public Guid DistrictId { get; init; }
+    public string Name { get; init; } = string.Empty;
+}
+
 public interface IAdminPlaceService
 {
+    Task<IReadOnlyList<AdminDistrictDto>> ListDistrictsAsync(ClaimsPrincipal principal, CancellationToken ct);
+
     Task<PagedResult<AdminPlaceDto>> ListAsync(ClaimsPrincipal principal, AdminPlaceQuery query, CancellationToken ct);
 
     Task<AdminPlaceDto> GetAsync(ClaimsPrincipal principal, Guid id, CancellationToken ct);
@@ -181,6 +190,17 @@ public sealed class AdminPlaceService(
             Page = query.Page,
             PageSize = query.PageSize
         };
+    }
+
+    public async Task<IReadOnlyList<AdminDistrictDto>> ListDistrictsAsync(ClaimsPrincipal principal, CancellationToken ct)
+    {
+        await AuthorizeAsync(principal, ct);
+
+        return await db.Districts.AsNoTracking()
+            .Where(d => d.IsActive)
+            .OrderBy(d => d.Name)
+            .Select(d => new AdminDistrictDto { DistrictId = d.DistrictId, Name = d.Name })
+            .ToListAsync(ct);
     }
 
     public async Task<AdminPlaceDto> GetAsync(ClaimsPrincipal principal, Guid id, CancellationToken ct)
