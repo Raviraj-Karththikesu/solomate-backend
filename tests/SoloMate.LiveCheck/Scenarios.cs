@@ -609,6 +609,12 @@ internal static class Scenarios
 
         await a.Call("anonymous", "GET", root + "/me", null, null, 401);
         await a.Call("wrong role", "GET", root + "/me", traveler.AccessToken, null, 403);
+        await a.Call("local lens anonymous", "GET", "/api/v1/local-lens/listings", null, null, 401);
+        await a.Call("local lens is for travelers", "GET", "/api/v1/local-lens/listings", newcomer.AccessToken, null, 403);
+        await a.Call("local lens categories", "GET", "/api/v1/local-lens/categories", traveler.AccessToken, null, 200);
+        await a.CallAt("local lens listings", "GET", "/api/v1/local-lens/listings", ["page=1&pageSize=20"], traveler.AccessToken, null, 200);
+        await a.CallAt("local lens rejects a bad page size", "GET", "/api/v1/local-lens/listings", ["pageSize=500"], traveler.AccessToken, null, 400);
+        await a.CallAt("local lens hides a draft listing", "GET", "/api/v1/local-lens/listings/{listingId}", [seededListing], traveler.AccessToken, null, 404);
         await a.Call("service categories", "GET", "/api/v1/service-categories", newcomer.AccessToken, null, 200);
         await a.Call("account", "GET", root + "/account", newcomer.AccessToken, null, 200);
         await a.Call("profile before creation", "GET", root + "/me", newcomer.AccessToken, null, 404);
