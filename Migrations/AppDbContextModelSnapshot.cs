@@ -2224,6 +2224,9 @@ namespace Solo_Mate_backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("AttractionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2283,6 +2286,8 @@ namespace Solo_Mate_backend.Migrations
                         .HasColumnType("datetimeoffset(7)");
 
                     b.HasKey("ListingId");
+
+                    b.HasIndex("AttractionId", "Status");
 
                     b.HasIndex("CategoryId", "Status");
 
@@ -3573,6 +3578,11 @@ namespace Solo_Mate_backend.Migrations
 
             modelBuilder.Entity("Solo_Mate_backend.Models.ProviderListing", b =>
                 {
+                    b.HasOne("Solo_Mate_backend.Models.Attraction", null)
+                        .WithMany()
+                        .HasForeignKey("AttractionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Solo_Mate_backend.Models.ServiceCategory", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")

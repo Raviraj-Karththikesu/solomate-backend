@@ -248,7 +248,7 @@ internal static class AccountStatusComponents
         using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlServer().Options);
         var inventory = db.Database.GetMigrations().ToArray(); // Assembly metadata only.
         AdministrationDatabaseGuard.ValidateMigrations(inventory);
-        Program.Check(inventory.Length == 10, "guard matches all ten merged migration IDs");
+        Program.Check(inventory.Length == 11, "guard matches all eleven merged migration IDs");
         Refuses(() => AdministrationDatabaseGuard.ValidateMigrations(inventory.SkipLast(1)), "Release 07 rejected");
         Refuses(() => AdministrationDatabaseGuard.ValidateMigrations(inventory.Append("Extra")), "extra migration rejected");
         Refuses(() => AdministrationDatabaseGuard.ValidateMigrations(inventory.Skip(1).Prepend("Other")), "wrong eight rejected");
