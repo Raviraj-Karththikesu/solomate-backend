@@ -1675,7 +1675,7 @@ namespace Solo_Mate_backend.Migrations
 
                     b.ToTable("Messages", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Messages_Content", "([DeletedForEveryoneAt] IS NOT NULL AND [Text] IS NULL AND [PayloadJson] IS NULL) OR ([DeletedForEveryoneAt] IS NULL AND (([Kind] = 'Text' AND [Text] IS NOT NULL AND [Text] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Image', 'Pdf') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Location', 'Contact') AND [PayloadJson] IS NOT NULL)))");
+                            t.HasCheckConstraint("CK_Messages_Content", "([DeletedForEveryoneAt] IS NOT NULL AND [Text] IS NULL AND [PayloadJson] IS NULL) OR ([DeletedForEveryoneAt] IS NULL AND (([Kind] = 'Text' AND [Text] IS NOT NULL AND [Text] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Image', 'Pdf') AND [PayloadJson] IS NULL) OR ([Kind] IN ('Location', 'Contact', 'TripShare') AND [PayloadJson] IS NOT NULL)))");
 
                             t.HasCheckConstraint("CK_Messages_DeletedForEveryoneAt_Utc", "DATEPART(TZOFFSET, [DeletedForEveryoneAt]) = 0");
 
@@ -1685,7 +1685,7 @@ namespace Solo_Mate_backend.Migrations
 
                             t.HasCheckConstraint("CK_Messages_EditedAt_Utc", "DATEPART(TZOFFSET, [EditedAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Messages_Kind", "[Kind] IN ('Text', 'Image', 'Pdf', 'Location', 'Contact') AND DATALENGTH([Kind]) = LEN([Kind])");
+                            t.HasCheckConstraint("CK_Messages_Kind", "[Kind] IN ('Text', 'Image', 'Pdf', 'Location', 'Contact', 'TripShare') AND DATALENGTH([Kind]) = LEN([Kind])");
 
                             t.HasCheckConstraint("CK_Messages_PayloadJson", "ISJSON([PayloadJson]) = 1");
 
