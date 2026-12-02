@@ -589,9 +589,9 @@ internal static class Scenarios
         var me = await a.Call("profile", "GET", root + "/me", newcomer.AccessToken, null, 200);
         var patched = await a.Call("update profile", "PATCH", root + "/me", newcomer.AccessToken,
             new { businessName = "LiveCheck Business Renamed " + c.Seed.Run, expectedVersion = me.Str("version") }, 200);
-        // Submission eligibility awaits approval (ProviderProfileMutationPolicy: PolicyPending).
-        await a.Call("submit profile (policy pending)", "POST", root + "/me/submit", newcomer.AccessToken,
-            new { expectedVersion = patched.Str("version") }, 409);
+        // Submission: Draft/ChangesRequested profiles with a description are accepted (PendingReview).
+        await a.Call("submit profile", "POST", root + "/me/submit", newcomer.AccessToken,
+            new { expectedVersion = patched.Str("version") }, 200);
         _ = created;
 
         var e = established.AccessToken;
@@ -605,8 +605,8 @@ internal static class Scenarios
         var got = await a.CallAt("listing detail", "GET", root + "/listings/{listingId}", [listingId], e, null, 200);
         var updated = await a.CallAt("update listing", "PATCH", root + "/listings/{listingId}", [listingId], e,
             new { title = "LiveCheck Listing Renamed " + c.Seed.Run, expectedVersion = got.Str("version") }, 200);
-        await a.CallAt("submit listing (policy pending)", "POST", root + "/listings/{listingId}/submit", [listingId], e,
-            new { expectedVersion = updated.Str("version") }, 409);
+        await a.CallAt("submit listing", "POST", root + "/listings/{listingId}/submit", [listingId], e,
+            new { expectedVersion = updated.Str("version") }, 200);
         await a.Call("dashboard summary", "GET", root + "/dashboard/summary", e, null, 200);
 
         await a.Call("documents", "GET", root + "/documents", e, null, 200);
