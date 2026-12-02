@@ -227,9 +227,9 @@ internal static class Scenarios
             await a.CallAt("helper withdraws", "POST", "/api/v1/assignments/{assignmentId}/withdraw", [d3.Id("assignment", "assignmentId")], helper.AccessToken,
                 new { reason = "LiveCheck helper unavailable", expectedVersion = d3.Str("assignment", "version"), idempotencyKey = c.Key("withdraw") }, 204);
             var after = await a.CallAt("request detail (after withdraw)", "GET", "/api/v1/help-requests/{requestId}", [toWithdraw.Id("requestId")], requester.AccessToken, null, 200);
-            a.Assert(after.Str("status") == "7", "helper withdrawal closes the request as CANCELLED");
-            await a.CallAt("cancel closed request rejected", "POST", "/api/v1/help-requests/{requestId}/cancel", [toWithdraw.Id("requestId")], requester.AccessToken,
-                new { reason = "LiveCheck repeat", expectedVersion = after.Str("version"), idempotencyKey = c.Key("cancel2") }, 409);
+            a.Assert(after.Str("status") is "1" or "2", "helper withdrawal returns the request to searching");
+            await a.CallAt("requester can still cancel after helper withdrawal", "POST", "/api/v1/help-requests/{requestId}/cancel", [toWithdraw.Id("requestId")], requester.AccessToken,
+                new { reason = "LiveCheck repeat", expectedVersion = after.Str("version"), idempotencyKey = c.Key("cancel2") }, 200);
         }
         var outbox = await c.Seed.QueryAsync(db => db.OutboxEvents.CountAsync(e => e.AggregateId == requestId));
         a.Assert(outbox > 0, "HelpMe producer staged outbox events for the request");
