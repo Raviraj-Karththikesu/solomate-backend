@@ -150,8 +150,13 @@ public sealed class HelpAssignmentRepository(AppDbContext db) : IHelpAssignmentR
     public async Task<HelpAssignmentSnapshot?> GetByIdAsync(Guid assignmentId, CancellationToken cancellationToken) =>
         (await db.HelpAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignmentId, cancellationToken))?.ToSnapshot();
 
+    /// <summary>
+    /// The assignment that currently holds the request (live or completed). Cancelled assignments are
+    /// history, so a request whose helper withdrew has none and can be accepted again.
+    /// </summary>
     public async Task<HelpAssignmentSnapshot?> GetByRequestIdAsync(Guid requestId, CancellationToken cancellationToken) =>
-        (await db.HelpAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.HelpRequestId == requestId, cancellationToken))?.ToSnapshot();
+        (await db.HelpAssignments.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.HelpRequestId == requestId && x.Status != E.AssignmentStatus.Cancelled, cancellationToken))?.ToSnapshot();
 
     public async Task<IReadOnlyList<Guid>> ListActiveIdsByHelperAsync(Guid helperUserId, CancellationToken cancellationToken) =>
         await db.HelpAssignments.AsNoTracking()

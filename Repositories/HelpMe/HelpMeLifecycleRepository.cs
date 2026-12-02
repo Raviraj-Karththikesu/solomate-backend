@@ -44,7 +44,11 @@ public sealed class HelpMeLifecycleRepository(AppDbContext db) : IHelpMeLifecycl
         AssignmentViews(db.HelpAssignments.Where(a => a.Id == assignmentId)).SingleOrDefaultAsync(cancellationToken);
 
     public Task<HelpAssignmentView?> FindAssignmentByRequestAsync(Guid requestId, CancellationToken cancellationToken) =>
-        AssignmentViews(db.HelpAssignments.Where(a => a.HelpRequestId == requestId)).SingleOrDefaultAsync(cancellationToken);
+        // The assignment holding the request if there is one, otherwise the most recent (cancelled) one.
+        AssignmentViews(db.HelpAssignments.Where(a => a.HelpRequestId == requestId)
+                .OrderBy(a => a.Status == E.AssignmentStatus.Cancelled ? 1 : 0)
+                .ThenByDescending(a => a.AssignedAt))
+            .FirstOrDefaultAsync(cancellationToken);
 
     // Filter first, project last: EF cannot translate predicates over a projected record.
     private IQueryable<HelpAssignmentView> AssignmentViews(IQueryable<HelpAssignment> source) =>
