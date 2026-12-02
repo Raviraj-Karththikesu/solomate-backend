@@ -22,4 +22,7 @@ public sealed class CreateProviderListingRequest
     public decimal? PriceMax { get; init; }
 
     public string? CurrencyCode { get; init; }
+
+    /// <summary>Optional catalogue place this Local Lens content belongs to.</summary>
+    public Guid? AttractionId { get; init; }
 }

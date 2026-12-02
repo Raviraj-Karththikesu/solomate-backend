@@ -19,6 +19,21 @@ public sealed class UpdateProviderListingRequest
 
     private Guid? _categoryId;
 
+    public Guid? AttractionId
+    {
+        get => _attractionId;
+        init
+        {
+            _attractionId = value;
+            HasAttractionId = true;
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasAttractionId { get; private set; }
+
+    private Guid? _attractionId;
+
     public string? Title
     {
         get => _title;

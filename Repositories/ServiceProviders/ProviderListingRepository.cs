@@ -51,6 +51,7 @@ public sealed class ProviderListingRepository
             ListingId = listing.ListingId,
             ProviderId = listing.ProviderId,
             CategoryId = listing.CategoryId,
+            AttractionId = listing.AttractionId,
             ListingType = listing.ListingType,
             Title = listing.Title,
             Description = listing.Description,
@@ -197,6 +198,7 @@ public sealed class ProviderListingRepository
             ListingId = row.ListingId,
             ProviderId = row.ProviderId,
             CategoryId = row.CategoryId,
+            AttractionId = row.AttractionId,
             ListingType = row.ListingType,
             Title = row.Title,
             Description = row.Description,
@@ -249,5 +251,7 @@ public sealed class ProviderListingRepository
         public DateTimeOffset UpdatedAt { get; init; }
 
         public string? ReviewFeedback { get; init; }
+
+        public Guid? AttractionId { get; init; }
     }
 }

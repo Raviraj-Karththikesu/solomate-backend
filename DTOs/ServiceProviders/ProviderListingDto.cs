@@ -8,6 +8,8 @@ public sealed class ProviderListingDto
 
     public Guid CategoryId { get; init; }
 
+    public Guid? AttractionId { get; init; }
+
     public string ListingType { get; init; } = string.Empty;
 
     public string Title { get; init; } = string.Empty;

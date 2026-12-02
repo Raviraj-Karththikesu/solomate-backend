@@ -37,6 +37,14 @@ public sealed class LocalLensRepository : ILocalLensRepository
             CategorySlug = category.Slug,
             BusinessName = provider.BusinessName,
             LocationLabel = listing.LocationLabel,
+            AttractionId = listing.AttractionId,
+            ImageMediaId = _context.ListingMedia
+                .Where(media => media.ListingId == listing.ListingId
+                                && media.MediaType.StartsWith("image/"))
+                .OrderBy(media => media.SortOrder)
+                .ThenBy(media => media.MediaId)
+                .Select(media => (Guid?)media.MediaId)
+                .FirstOrDefault(),
             PriceMin = listing.PriceMin,
             PriceMax = listing.PriceMax,
             CurrencyCode = listing.CurrencyCode,
@@ -48,9 +56,15 @@ public sealed class LocalLensRepository : ILocalLensRepository
         string? search,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? attractionId = null)
     {
         var query = Visible();
+
+        if (attractionId.HasValue)
+        {
+            query = query.Where(x => x.AttractionId == attractionId);
+        }
 
         if (!string.IsNullOrWhiteSpace(categorySlug))
         {
@@ -82,6 +96,22 @@ public sealed class LocalLensRepository : ILocalLensRepository
             PageSize = pageSize,
             Total = total
         };
+    }
+
+    public async Task<(string StorageKey, string MediaType)?> GetPublishedMediaAsync(
+        Guid listingId,
+        Guid mediaId,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await (
+            from media in _context.ListingMedia.AsNoTracking()
+            join visible in Visible() on media.ListingId equals visible.ListingId
+            where media.MediaId == mediaId && media.ListingId == listingId
+                  && media.MediaType.StartsWith("image/")
+            select new { media.StorageKey, media.MediaType })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return row is null ? null : (row.StorageKey, row.MediaType);
     }
 
     public Task<LocalLensListingDto?> GetPublishedAsync(

@@ -182,6 +182,16 @@ if (serviceProvidersEnabled)
     // P-9: upload policy (no-op without ServiceProviders:Uploads; uploads then fail closed).
     builder.Services.AddProviderAssetUploads(builder.Configuration);
 
+    // Development only: local-disk provider file storage so the image flow can be run locally.
+    // Production storage is a separate, still-open decision (B-6).
+    var localFiles = builder.Configuration["ServiceProviders:Uploads:LocalDirectory"];
+    if (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(localFiles))
+    {
+        var disk = new Solo_Mate_backend.Services.ServiceProviders.LocalDiskProviderFileStorage(localFiles);
+        builder.Services.AddSingleton<Solo_Mate_backend.Interfaces.Services.ServiceProviders.IProviderFileStorage>(disk);
+        builder.Services.AddSingleton<Solo_Mate_backend.Services.ServiceProviders.IProviderFileReader>(disk);
+    }
+
     mvc.ConfigureApplicationPartManager(parts =>
     {
         parts.FeatureProviders.Add(
