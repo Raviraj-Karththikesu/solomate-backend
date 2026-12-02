@@ -176,7 +176,10 @@ public sealed class ProviderListingMutationRepository
                 ProviderListingMutationPolicy
                     .RequireCreationAllowed(profile.Status);
                 ProviderListingMutationPolicy
-                    .RequireSubmissionAllowed(listing.Status);
+                    .RequireSubmissionAllowed(
+                        listing.Status,
+                        listing.Description,
+                        listing.LocationLabel);
                 context.Entry(listing)
                     .Property(item => item.RowVersion)
                     .OriginalValue = expectedVersion;
