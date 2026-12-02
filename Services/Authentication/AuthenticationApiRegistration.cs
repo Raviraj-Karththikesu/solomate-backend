@@ -37,6 +37,15 @@ public static class AuthenticationApiRegistration
         // Approved delivery/identity providers must be registered before this call
         // to replace the fail-closed defaults.
         services.TryAddSingleton<IEmailDeliveryService, UnconfiguredEmailDeliveryService>();
+        // Google sign-in activates only when OAuth client IDs are configured
+        // (Authentication:Google:ClientIds:0, :1, ...); otherwise it stays fail-closed.
+        var googleClientIds = section.GetSection("Google:ClientIds").Get<string[]>()
+            ?.Where(id => !string.IsNullOrWhiteSpace(id)).ToArray() ?? [];
+        if (googleClientIds.Length > 0)
+        {
+            services.TryAddSingleton<IGoogleTokenValidator>(
+                _ => new GoogleIdTokenValidator(googleClientIds));
+        }
         services.TryAddSingleton<IGoogleTokenValidator, UnconfiguredGoogleTokenValidator>();
         services.TryAddScoped<IAuthEmailService, AuthEmailService>();
 

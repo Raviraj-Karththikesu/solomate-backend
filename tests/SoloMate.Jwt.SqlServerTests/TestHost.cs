@@ -20,6 +20,7 @@ internal sealed class TestHost : IDisposable
     private readonly ServiceProvider provider;
     internal string Password { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     internal string NewPassword { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    internal FakeGoogle Google { get; } = new();
     private readonly string passwordHash;
 
     internal TestHost(TestDatabase target)
@@ -53,7 +54,7 @@ internal sealed class TestHost : IDisposable
         services.AddScoped<IPasswordPolicyService, PasswordPolicyService>();
         services.AddScoped<IAuthEmailService, AuthEmailService>();
         services.AddSingleton<IEmailDeliveryService, ExternalStub>();
-        services.AddSingleton<IGoogleTokenValidator, ExternalStub>();
+        services.AddSingleton<IGoogleTokenValidator>(Google);
         services.AddSingleton(new AuthRateLimitOptions
         {
             Rules = (from op in Enum.GetValues<AuthRateLimitOperation>()
@@ -123,10 +124,9 @@ internal sealed class TestHost : IDisposable
             Task.FromResult(password == allowed ? CompromisedPasswordStatus.NotFound : CompromisedPasswordStatus.Unavailable);
     }
 
-    private sealed class ExternalStub : IEmailDeliveryService, IGoogleTokenValidator
+    private sealed class ExternalStub : IEmailDeliveryService
     {
         public Task SendAsync(EmailDeliveryMessage message, CancellationToken ct) => Task.CompletedTask;
-        public Task<GoogleIdentityResult?> ValidateAsync(string token, CancellationToken ct) => throw new NotSupportedException();
     }
 }
 
