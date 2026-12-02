@@ -34,6 +34,7 @@ internal sealed partial class IntegrationSuite(TestHost host)
             await Case($"{(rotate ? "Refresh" : "Login")} rollback at {fault}", () => Rollback(rotate, fault));
         foreach (var race in Enum.GetValues<Race>())
             await Case("Concurrent " + race, () => Concurrent(race));
+        await GoogleRuns();
         Console.WriteLine($"SQL Server integration scenarios: {passed} passed, {Failed} failed.");
     }
 

@@ -253,7 +253,9 @@ public sealed partial class AuthService : IAuthService
         GoogleSignInRequestDto request,
         CancellationToken cancellationToken = default)
     {
-        throw AuthServiceException.OperationUnavailable();
+        return RunSessionOperationAsync(() => GoogleSignInInternalAsync(
+            request, _requestContext.GetRequiredIpAddressKey(), cancellationToken),
+            cancellationToken);
     }
 
     public Task ChangePasswordAsync(

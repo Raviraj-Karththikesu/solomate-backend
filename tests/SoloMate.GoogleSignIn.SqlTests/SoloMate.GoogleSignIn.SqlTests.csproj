@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>SoloMate.Jwt.SqlServerTests</RootNamespace>
+    <!-- The backend exposes its internals to this assembly name (InternalsVisibleTo). -->
+    <AssemblyName>SoloMate.Jwt.SqlServerTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Solo_Mate-backend.csproj" />
+    <!-- Reuse the real AuthService host, request scope and scenarios of the JWT SQL suite;
+         this project only changes how the database is provisioned (a fresh isolated catalogue per run). -->
+    <Compile Include="../SoloMate.Jwt.SqlServerTests/TestHost.cs" />
+    <Compile Include="../SoloMate.Jwt.SqlServerTests/TransactionProbe.cs" />
+    <Compile Include="../SoloMate.Jwt.SqlServerTests/Concurrency.cs" />
+    <Compile Include="../SoloMate.Jwt.SqlServerTests/IntegrationSuite.cs" />
+    <Compile Include="../SoloMate.Jwt.SqlServerTests/GoogleSignInSuite.cs" />
+  </ItemGroup>
+</Project>
