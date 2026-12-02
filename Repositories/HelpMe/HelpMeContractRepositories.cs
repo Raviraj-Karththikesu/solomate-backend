@@ -65,7 +65,9 @@ public sealed class HelpRequestRepository(AppDbContext db) : IHelpRequestReposit
         // Cancelling active assistance is the approved cancellation path outside the forward lifecycle
         // (HelpCancellationPolicy); every other move must follow HelpRequestLifecyclePolicy.
         var allowed = L.HelpRequestLifecyclePolicy.CanTransition(expectedStatus, nextStatus) ||
-                      (nextStatus == L.HelpRequestStatus.Cancelled &&
+                      // Helper withdrawal (back to Searching) is the other approved move out of an
+                      // active assignment.
+                      ((nextStatus == L.HelpRequestStatus.Cancelled || nextStatus == L.HelpRequestStatus.Searching) &&
                        L.HelpRequestLifecyclePolicy.RequiresCancellationApproval(expectedStatus));
         if (!allowed || !HelpMeVersion.TryToRowVersion(expectedVersion, out var version))
             return false;
@@ -83,6 +85,9 @@ public sealed class HelpRequestRepository(AppDbContext db) : IHelpRequestReposit
             E.HelpRequestStatus.Cancelled => await query.ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
                 .SetProperty(x => x.CancelledAt, occurredAt).SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),
+            E.HelpRequestStatus.Searching => await query.ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
+                .SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),
             _ when terminal => await query.ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, next).SetProperty(x => x.UpdatedAt, occurredAt)
                 .SetProperty(x => x.IsLocationSharingActive, false), cancellationToken),
@@ -145,8 +150,13 @@ public sealed class HelpAssignmentRepository(AppDbContext db) : IHelpAssignmentR
     public async Task<HelpAssignmentSnapshot?> GetByIdAsync(Guid assignmentId, CancellationToken cancellationToken) =>
         (await db.HelpAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignmentId, cancellationToken))?.ToSnapshot();
 
+    /// <summary>
+    /// The assignment that currently holds the request (live or completed). Cancelled assignments are
+    /// history, so a request whose helper withdrew has none and can be accepted again.
+    /// </summary>
     public async Task<HelpAssignmentSnapshot?> GetByRequestIdAsync(Guid requestId, CancellationToken cancellationToken) =>
-        (await db.HelpAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.HelpRequestId == requestId, cancellationToken))?.ToSnapshot();
+        (await db.HelpAssignments.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.HelpRequestId == requestId && x.Status != E.AssignmentStatus.Cancelled, cancellationToken))?.ToSnapshot();
 
     public async Task<IReadOnlyList<Guid>> ListActiveIdsByHelperAsync(Guid helperUserId, CancellationToken cancellationToken) =>
         await db.HelpAssignments.AsNoTracking()

@@ -212,9 +212,9 @@ await using (var scope =
         .GetAppliedMigrationsAsync()).ToArray();
 
     Check("API03 - Release08 schema",
-        migrations.Length == 8 &&
+        migrations.Length == 9 &&
         migrations.Last() ==
-            "20261122162030_AccountRestrictionFoundation" &&
+            "20261202022824_HelpAssignmentsAllowReassignment" &&
         !(await db.Database
             .GetPendingMigrationsAsync()).Any());
 

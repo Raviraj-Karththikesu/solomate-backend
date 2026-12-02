@@ -11,7 +11,8 @@ public sealed class AdministrationDatabaseGuard
         "20261120103807_InitialSharedFoundation", "20261121043600_ProfileSettingsFoundation",
         "20261122044611_ConnectMeCoreFoundation", "20261122052525_ReportingAdminFoundation",
         "20261122060726_ServiceProviderFoundation", "20261122072649_NotificationsFoundation",
-        "20261122143826_HelpMeFoundation", "20261122162030_AccountRestrictionFoundation"
+        "20261122143826_HelpMeFoundation", "20261122162030_AccountRestrictionFoundation",
+        "20261202022824_HelpAssignmentsAllowReassignment"
     ];
 
     private readonly string dataSource;

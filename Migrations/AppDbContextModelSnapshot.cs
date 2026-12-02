@@ -943,7 +943,8 @@ namespace Solo_Mate_backend.Migrations
 
                     b.HasIndex("HelpRequestId")
                         .IsUnique()
-                        .HasDatabaseName("UX_HelpAssignments_HelpRequestId");
+                        .HasDatabaseName("UX_HelpAssignments_HelpRequestId")
+                        .HasFilter("[Status] IN (1, 2, 3, 4)");
 
                     b.HasIndex("HelperUserId")
                         .IsUnique()
@@ -3263,8 +3264,8 @@ namespace Solo_Mate_backend.Migrations
             modelBuilder.Entity("Solo_Mate_backend.Models.HelpAssignment", b =>
                 {
                     b.HasOne("Solo_Mate_backend.Models.HelpRequest", null)
-                        .WithOne()
-                        .HasForeignKey("Solo_Mate_backend.Models.HelpAssignment", "HelpRequestId")
+                        .WithMany()
+                        .HasForeignKey("HelpRequestId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

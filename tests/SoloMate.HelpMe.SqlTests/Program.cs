@@ -300,12 +300,34 @@ scenarios.Add(("helper withdrawal during assistance", async () =>
     Check(!asRequester.ShouldCommit && asRequester.FailureCode == "NOT_FOUND", "requester cannot withdraw as helper");
     var result = await Use<IHelpCancellationService, Solo_Mate_backend.Services.HelpMe.Transactions.HelpTransactionResult<Solo_Mate_backend.Services.HelpMe.Cancellation.HelpCancellationDecision>>(s =>
         s.WithdrawAssignmentAsync(helper, new WithdrawHelpAssignmentRequestDto { AssignmentId = assignment.AssignmentId, Reason = "Vehicle problem", ExpectedVersion = assignment.Version, IdempotencyKey = Key() }, default));
-    Check(result.ShouldCommit && result.Value!.NewRequestStatus == L.HelpRequestStatus.Cancelled && !result.Value.CanAutomaticallyReassign,
-        $"withdrawal closes request without silent reassignment ({result.FailureCode})");
-    var rows = await seed.QueryAsync(async db => (await db.HelpRequests.SingleAsync(r => r.Id == request)).Status == HelpRequestStatus.Cancelled &&
+    Check(result.ShouldCommit, $"helper withdrawal committed ({result.FailureCode})");
+    var rows = await seed.QueryAsync(async db => (await db.HelpRequests.SingleAsync(r => r.Id == request)).Status == HelpRequestStatus.Searching &&
         (await db.HelpAssignments.SingleAsync(a => a.Id == assignment.AssignmentId)).Status == AssignmentStatus.Cancelled);
-    Check(rows, "request and assignment both CANCELLED");
-    Check(await OutboxCount("help.request.cancelled", request) == 1, "requester notification queued");
+    Check(rows, "assignment CANCELLED and request back to SEARCHING");
+    Check(await OutboxCount("help.request.cancelled", request) == 0, "no false cancelled notification for the requester");
+    Check(await seed.QueryAsync(db => db.HelpOffers.AllAsync(o => o.HelpRequestId != request || o.Status != HelpOfferStatus.Pending)),
+        "withdrawing helper gets no new pending offer");
+
+    // Another helper who becomes available afterwards is offered the request and can take it over.
+    var second = await seed.UserAsync("helper5b", helping: true, skill: "DIRECTIONS", location: Near(c, 1));
+    clock.Advance(TimeSpan.FromSeconds(2));
+    await Use<IHelpMatchingCoordinator, bool>(async s => { await s.AdvanceAsync(request, default); return true; });
+    var secondOffer = await seed.QueryAsync(db => db.HelpOffers.SingleOrDefaultAsync(o =>
+        o.HelpRequestId == request && o.HelperUserId == second && o.Status == HelpOfferStatus.Pending));
+    Check(secondOffer is not null, "a helper who became available after the withdrawal is offered the request");
+    Check(!await seed.QueryAsync(db => db.HelpOffers.AnyAsync(o => o.HelpRequestId == request && o.HelperUserId == helper && o.Status == HelpOfferStatus.Pending)),
+        "the helper who withdrew is not offered the request again");
+    await Use<IHelpOfferService, object>(async s => await s.RespondAsync(second, new RespondToHelpOfferRequestDto
+        { OfferId = secondOffer!.Id, Accept = true, ExpectedVersion = Convert.ToBase64String(secondOffer.RowVersion), IdempotencyKey = Key() }, default));
+    var reassigned = await seed.QueryAsync(async db =>
+        (await db.HelpRequests.SingleAsync(r => r.Id == request)).Status == HelpRequestStatus.Accepted &&
+        await db.HelpAssignments.CountAsync(a => a.HelpRequestId == request) == 2 &&
+        await db.HelpAssignments.CountAsync(a => a.HelpRequestId == request && a.Status == AssignmentStatus.Cancelled) == 1 &&
+        await db.HelpAssignments.CountAsync(a => a.HelpRequestId == request && a.Status == AssignmentStatus.Assigned && a.HelperUserId == second) == 1);
+    Check(reassigned, "request is Accepted again: one cancelled and one live assignment on the same request");
+    var visible = await Use<IHelpRequestService, Solo_Mate_backend.DTOs.HelpMe.Responses.HelpRequestResponseDto>(s => s.GetAsync(requester, request, default));
+    Check(visible.Assignment is not null && visible.Assignment.Status != L.AssignmentStatus.Cancelled,
+        "the requester sees the new live assignment, not the cancelled one");
 }));
 
 // ---------------- HT-11 / HT-14 helping mode and availability ----------------

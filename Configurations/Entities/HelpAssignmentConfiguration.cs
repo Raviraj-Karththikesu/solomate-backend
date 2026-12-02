@@ -114,10 +114,11 @@ public sealed class HelpAssignmentConfiguration
         entity.Property(x => x.RowVersion)
             .IsRowVersion();
 
+        // A request can have several assignments over its life (a helper may withdraw and
+        // another helper take over), but only one that is not cancelled (see the index below).
         entity.HasOne<HelpRequest>()
-            .WithOne()
-            .HasForeignKey<HelpAssignment>(
-                x => x.HelpRequestId)
+            .WithMany()
+            .HasForeignKey(x => x.HelpRequestId)
             .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne<HelpOffer>()
@@ -141,9 +142,12 @@ public sealed class HelpAssignmentConfiguration
             .HasForeignKey(x => x.HelperUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // One live-or-completed assignment per request. Cancelled assignments are history and
+        // do not block a new one (Assigned = 1, OnTheWay = 2, Arrived = 3, Completed = 4).
         entity.HasIndex(x => x.HelpRequestId)
             .HasDatabaseName("UX_HelpAssignments_HelpRequestId")
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[Status] IN (1, 2, 3, 4)");
 
         entity.HasIndex(x => x.HelpOfferId)
             .HasDatabaseName("UX_HelpAssignments_HelpOfferId")
