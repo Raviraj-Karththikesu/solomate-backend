@@ -33,6 +33,7 @@ public static class AdministrationRegistration
                     .Get<string[]>() ?? Array.Empty<string>()));
         services.AddScoped<IAdminCategoryRepository, AdminCategoryRepository>();
         services.AddScoped<IAdminCategoryService, AdminCategoryService>();
+        services.AddScoped<IAdminPlaceService, AdminPlaceService>();
         return services;
     }
 }
