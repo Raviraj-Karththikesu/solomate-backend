@@ -23,7 +23,7 @@ public sealed record AdminProviderDto(Guid ProviderId, string BusinessName, stri
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AdminProviderReviewRequest
 {
-    [Required, RegularExpression("^(ChangesRequested|Rejected)$")]
+    [Required, RegularExpression("^(Approved|ChangesRequested|Rejected)$")]
     public required string Decision { get; init; }
     [Required, StringLength(1000)]
     public required string Reason { get; init; }

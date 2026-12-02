@@ -40,8 +40,14 @@ internal static class ProviderListingMutationPolicy
         }
     }
 
+    /// <summary>
+    /// Submission rules: Draft, ChangesRequested or Unpublished listings of an approved
+    /// provider, with a description and a place so reviewers and travelers have the basics.
+    /// </summary>
     public static void RequireSubmissionAllowed(
-        string? currentStatus)
+        string? currentStatus,
+        string? description,
+        string? locationLabel)
     {
         if (!ProviderWorkflowRules
                 .CanSubmitListingFromStatus(currentStatus))
@@ -51,10 +57,12 @@ internal static class ProviderListingMutationPolicy
                 "The current listing status does not allow submission.");
         }
 
-        // Complete submission and publication lifecycle,
-        // evidence and notification policies remain pending.
-        throw new ProviderOperationException(
-            ProviderOperationError.PolicyPending,
-            "Listing submission eligibility awaits approval.");
+        if (string.IsNullOrWhiteSpace(description) ||
+            string.IsNullOrWhiteSpace(locationLabel))
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.InvalidInput,
+                "A description and a location are required before submission.");
+        }
     }
 }

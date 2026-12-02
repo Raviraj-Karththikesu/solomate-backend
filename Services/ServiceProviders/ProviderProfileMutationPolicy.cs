@@ -32,8 +32,13 @@ internal static class ProviderProfileMutationPolicy
         }
     }
 
+    /// <summary>
+    /// Submission rules: the profile must be Draft or ChangesRequested, and a
+    /// business description must be present so reviewers have something to assess.
+    /// </summary>
     public static void RequireSubmissionAllowed(
-        string currentStatus)
+        string currentStatus,
+        string? description)
     {
         if (!ProviderWorkflowRules
                 .CanSubmitProfileFromStatus(currentStatus))
@@ -43,8 +48,11 @@ internal static class ProviderProfileMutationPolicy
                 "The current profile status does not allow submission.");
         }
 
-        throw new ProviderOperationException(
-            ProviderOperationError.PolicyPending,
-            "Profile submission eligibility requirements await approval.");
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.InvalidInput,
+                "A business description is required before submission.");
+        }
     }
 }

@@ -203,7 +203,8 @@ public sealed class ProviderProfileMutationRepository
                     // and unresolved evidence requirements.
                     ProviderProfileMutationPolicy
                         .RequireSubmissionAllowed(
-                            profile.Status);
+                            profile.Status,
+                            profile.Description);
                     // Prepared transition only.
                     // The policy above currently blocks
                     // all otherwise eligible submissions.
