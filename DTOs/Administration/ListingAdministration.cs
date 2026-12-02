@@ -27,11 +27,11 @@ public sealed record AdminListingDto(
     DateTimeOffset UpdatedAt,
     byte[] Version);
 
-/// <summary>Publish, reject or send a pending listing back for changes.</summary>
+/// <summary>Approve (publishes), reject or send a pending listing back for changes.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AdminListingReviewRequest
 {
-    [Required, RegularExpression("^(Published|ChangesRequested|Rejected)$")]
+    [Required, RegularExpression("^(Approved|ChangesRequested|Rejected)$")]
     public required string Decision { get; init; }
 
     [Required, StringLength(1000)]

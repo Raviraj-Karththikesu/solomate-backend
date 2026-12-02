@@ -51,11 +51,13 @@ public sealed class AdminListingRepository(AppDbContext db) : IAdminListingRepos
         if (!await db.IsEligibleAsync(actor, ct)) throw new AdminRequestException(AdminFailure.Forbidden);
 
         var now = DateTimeOffset.UtcNow;
+        // The stored decision vocabulary is Approved/ChangesRequested/Rejected; approval publishes.
+        var newStatus = request.Decision == "Approved" ? "Published" : request.Decision;
         var eligible = Eligible(actor).Where(l => l.ListingId == id);
         var approvedOnly = eligible.Where(l => db.ProviderProfiles.Any(p => p.ProviderId == l.ProviderId && p.Status == "Approved"));
         var changed = await approvedOnly
             .Where(l => l.RowVersion == request.ExpectedVersion && l.Status == "PendingReview")
-            .ExecuteUpdateAsync(u => u.SetProperty(l => l.Status, request.Decision).SetProperty(l => l.UpdatedAt, now), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(l => l.Status, newStatus).SetProperty(l => l.UpdatedAt, now), ct);
         if (changed == 0)
         {
             if (!await eligible.AnyAsync(ct)) return null;
