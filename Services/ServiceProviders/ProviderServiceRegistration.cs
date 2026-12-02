@@ -20,6 +20,8 @@ public static class ProviderServiceRegistration
             IProviderAccountService,
             ProviderAccountService>();
 
+        services.AddScoped<ILocalLensRepository, LocalLensRepository>();
+
         services.AddScoped<global::Solo_Mate_backend.Interfaces.Repositories.ServiceProviders.IProviderProfileRepository, global::Solo_Mate_backend.Repositories.ServiceProviders.ProviderProfileRepository>();
         services.AddScoped<global::Solo_Mate_backend.Interfaces.Repositories.ServiceProviders.IProviderListingRepository, global::Solo_Mate_backend.Repositories.ServiceProviders.ProviderListingRepository>();
         services.AddScoped<global::Solo_Mate_backend.Interfaces.Repositories.ServiceProviders.IServiceCategoryRepository, global::Solo_Mate_backend.Repositories.ServiceProviders.ServiceCategoryRepository>();

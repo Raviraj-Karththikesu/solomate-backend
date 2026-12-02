@@ -15,7 +15,8 @@ public sealed class DevelopmentProviderControllers
         {
             typeof(ProviderController),
             typeof(ServiceCategoriesController),
-            typeof(ProviderAssetsController)
+            typeof(ProviderAssetsController),
+            typeof(LocalLensController)
         };
 
         foreach (var controller in controllers)
