@@ -79,14 +79,12 @@ internal static class Scenarios
             new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 401);
         await a.Call("change password wrong current", "POST", "/api/auth/change-password", user.AccessToken,
             new { currentPassword = "Wrong-password-" + c.Seed.Run, newPassword, confirmPassword = newPassword }, 400);
-        await a.Call("change password", "POST", "/api/auth/change-password", user.AccessToken,
-            new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 204, 200);
-        await a.Call("login with the new password", "POST", "/api/auth/login", null,
-            new { email = user.Email, password = newPassword }, 200);
-        var relogin = await a.Call("login again for logout", "POST", "/api/auth/login", null,
-            new { email = user.Email, password = newPassword }, 200);
-        user.AccessToken = relogin.Str("accessToken");
-        user.RefreshToken = relogin.Str("refreshToken");
+        // These hosts configure no compromised-password source (P-2), so a new password cannot be
+        // verified and the change fails closed with 400; the session must stay valid afterwards.
+        await a.Call("change password fails closed without a password-safety source", "POST", "/api/auth/change-password",
+            user.AccessToken, new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 400);
+        await a.Call("change password rejects mismatched confirmation", "POST", "/api/auth/change-password",
+            user.AccessToken, new { currentPassword = user.Password, newPassword, confirmPassword = newPassword + "x" }, 400);
 
         await a.Call("logout anonymous", "POST", "/api/auth/logout", null, new { refreshToken = user.RefreshToken }, 401);
         await a.Call("logout", "POST", "/api/auth/logout", user.AccessToken, new { refreshToken = user.RefreshToken }, 204, 200);
