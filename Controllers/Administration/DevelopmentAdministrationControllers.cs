@@ -9,7 +9,8 @@ internal sealed class DevelopmentAdministrationControllers : IApplicationFeature
     public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
     {
         Type[] controllers = [typeof(AdminDashboardController), typeof(AdminUsersController),
-            typeof(AdminReportsController), typeof(AdminAuditController), typeof(AdminProvidersController)];
+            typeof(AdminReportsController), typeof(AdminAuditController), typeof(AdminProvidersController),
+            typeof(AdminListingsController)];
 
         foreach (var controller in controllers)
         {

@@ -42,7 +42,7 @@ public sealed class AdminProviderRepository(AppDbContext db) : IAdminProviderRep
 
     public async Task<AdminProviderDto?> ReviewAsync(Guid actor, Guid id, AdminProviderReviewRequest request, CancellationToken ct)
     {
-        if (request.Decision is not ("Rejected" or "ChangesRequested") || string.IsNullOrWhiteSpace(request.Reason)
+        if (request.Decision is not ("Approved" or "Rejected" or "ChangesRequested") || string.IsNullOrWhiteSpace(request.Reason)
             || request.Reason.Length > 1000 || !ReportConcurrencyPolicy.IsValidVersion(request.ExpectedVersion))
             throw new AdminRequestException(AdminFailure.InvalidInput);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);

@@ -24,6 +24,8 @@ public static class AdministrationRegistration
         services.AddScoped<IAdminReportService, AdminReportService>();
         services.AddScoped<IAdminProviderRepository, AdminProviderRepository>();
         services.AddScoped<IAdminProviderService, AdminProviderService>();
+        services.AddScoped<IAdminListingRepository, AdminListingRepository>();
+        services.AddScoped<IAdminListingService, AdminListingService>();
         services.AddSingleton(p =>
             new Policies.AdminCategoryPolicy(
                 p.GetService<IConfiguration>()?
