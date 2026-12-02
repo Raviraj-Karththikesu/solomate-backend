@@ -24,7 +24,8 @@ public sealed class ProviderDatabaseGuard
         "20261122060726_ServiceProviderFoundation",
         "20261122072649_NotificationsFoundation",
         "20261122143826_HelpMeFoundation",
-        "20261122162030_AccountRestrictionFoundation"
+        "20261122162030_AccountRestrictionFoundation",
+        "20261202022824_HelpAssignmentsAllowReassignment"
     };
 
     private readonly string _approvedDatabaseName;
