@@ -1,0 +1,230 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Solo_Mate_backend.Data;
+using Solo_Mate_backend.Enums;
+using Solo_Mate_backend.Hubs;
+using Solo_Mate_backend.Services.HelpMe.Application;
+
+namespace Solo_Mate_backend.Services.HelpMe.Tracking;
+
+/// <summary>One GPS reading and, when the helper's navigation changed, the route.</summary>
+public sealed class HelpTrackingRequestDto
+{
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public double? AccuracyMeters { get; init; }
+    public double? HeadingDegrees { get; init; }
+    public double? SpeedMetersPerSecond { get; init; }
+
+    /// <summary>Progress from the navigation session; the server never calls a routing API per update.</summary>
+    public int? RemainingMeters { get; init; }
+    public int? RemainingSeconds { get; init; }
+
+    /// <summary>Sent only when the route changes; kept until replaced.</summary>
+    public string? RoutePolyline { get; init; }
+    public int? RouteDistanceMeters { get; init; }
+    public int? RouteDurationSeconds { get; init; }
+}
+
+public sealed class HelpTrackingResponseDto
+{
+    public Guid AssignmentId { get; init; }
+
+    /// <summary>True only while the helper is on the way. Arrived, cancelled or closed assignments are inactive.</summary>
+    public bool Active { get; init; }
+    public string Status { get; init; } = string.Empty;
+
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public double? AccuracyMeters { get; init; }
+    public double? HeadingDegrees { get; init; }
+    public DateTimeOffset? UpdatedAt { get; init; }
+    public int? AgeSeconds { get; init; }
+
+    /// <summary>No update for longer than the stale threshold (the client shows an offline state).</summary>
+    public bool IsStale { get; init; }
+
+    public int? RemainingMeters { get; init; }
+    public int? RemainingSeconds { get; init; }
+    public DateTimeOffset? EstimatedArrivalUtc { get; init; }
+
+    public string? RoutePolyline { get; init; }
+    public int? RouteDistanceMeters { get; init; }
+    public int? RouteDurationSeconds { get; init; }
+}
+
+public interface IHelpTrackingService
+{
+    Task<HelpTrackingResponseDto> UpdateAsync(Guid userId, Guid assignmentId, HelpTrackingRequestDto request, CancellationToken ct);
+
+    Task<HelpTrackingResponseDto> GetAsync(Guid userId, Guid assignmentId, CancellationToken ct);
+
+    /// <summary>True when the user is the assigned helper or the requester of a live (on the way) assignment.</summary>
+    Task<bool> CanFollowAsync(Guid userId, Guid assignmentId, CancellationToken ct);
+}
+
+/// <summary>
+/// Latest helper position per assignment, in memory only. Live positions are
+/// ephemeral and deliberately never written to the database; the entry is
+/// dropped as soon as the assignment stops being "on the way". A multi-instance
+/// deployment would need a shared store.
+/// </summary>
+public sealed class HelpTrackingStore
+{
+    public sealed record Entry(
+        double Latitude,
+        double Longitude,
+        double? AccuracyMeters,
+        double? HeadingDegrees,
+        DateTimeOffset UpdatedAt,
+        int? RemainingMeters,
+        int? RemainingSeconds,
+        string? RoutePolyline,
+        int? RouteDistanceMeters,
+        int? RouteDurationSeconds);
+
+    private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
+
+    public Entry? Get(Guid assignmentId) =>
+        _entries.TryGetValue(assignmentId, out var entry) ? entry : null;
+
+    public void Set(Guid assignmentId, Entry entry) => _entries[assignmentId] = entry;
+
+    public void Clear(Guid assignmentId) => _entries.TryRemove(assignmentId, out _);
+}
+
+public sealed class HelpTrackingService(
+    AppDbContext db,
+    HelpTrackingStore store,
+    IHubContext<ChatHub> hub,
+    TimeProvider clock) : IHelpTrackingService
+{
+    public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(30);
+
+    public static string Group(Guid assignmentId) => "helpme-tracking:" + assignmentId.ToString("D");
+
+    private sealed record Access(Guid HelperUserId, Guid RequesterUserId, AssignmentStatus Status);
+
+    private async Task<Access?> LoadAsync(Guid assignmentId, CancellationToken ct) =>
+        await (from assignment in db.HelpAssignments.AsNoTracking()
+               join request in db.HelpRequests.AsNoTracking() on assignment.HelpRequestId equals request.Id
+               where assignment.Id == assignmentId
+               select new Access(assignment.HelperUserId, request.RequesterUserId, assignment.Status))
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<bool> CanFollowAsync(Guid userId, Guid assignmentId, CancellationToken ct)
+    {
+        var access = await LoadAsync(assignmentId, ct);
+
+        return access is not null
+            && access.Status == AssignmentStatus.OnTheWay
+            && (access.HelperUserId == userId || access.RequesterUserId == userId);
+    }
+
+    public async Task<HelpTrackingResponseDto> UpdateAsync(
+        Guid userId, Guid assignmentId, HelpTrackingRequestDto request, CancellationToken ct)
+    {
+        // Only the assigned helper may publish; anyone else gets the same answer as an unknown assignment.
+        var access = await LoadAsync(assignmentId, ct);
+        if (access is null || access.HelperUserId != userId) throw new HelpMeOperationException("NOT_FOUND");
+
+        Validate(request);
+
+        // Tracking is on only while the helper is on the way. After Arrived, cancellation or closure
+        // every update is rejected and the stored position is dropped.
+        if (access.Status != AssignmentStatus.OnTheWay)
+        {
+            store.Clear(assignmentId);
+            throw new HelpMeOperationException("INVALID_STATE",
+                new Dictionary<string, string> { ["Tracking"] = "NOT_ACTIVE" });
+        }
+
+        var now = clock.GetUtcNow();
+        var previous = store.Get(assignmentId);
+        if (previous is not null && now - previous.UpdatedAt < MinimumInterval)
+            throw new HelpMeOperationException("TRACKING_TOO_FREQUENT");
+
+        var entry = new HelpTrackingStore.Entry(
+            request.Latitude!.Value, request.Longitude!.Value, request.AccuracyMeters, request.HeadingDegrees, now,
+            request.RemainingMeters, request.RemainingSeconds,
+            request.RoutePolyline ?? previous?.RoutePolyline,
+            request.RoutePolyline is null ? previous?.RouteDistanceMeters : request.RouteDistanceMeters,
+            request.RoutePolyline is null ? previous?.RouteDurationSeconds : request.RouteDurationSeconds);
+        store.Set(assignmentId, entry);
+
+        // Content-free: followers read the position over REST, so nothing private rides the event.
+        await hub.Clients.Group(Group(assignmentId)).SendAsync("HelpMeTrackingChanged", ct);
+
+        return Map(assignmentId, access.Status, entry, now);
+    }
+
+    public async Task<HelpTrackingResponseDto> GetAsync(Guid userId, Guid assignmentId, CancellationToken ct)
+    {
+        var access = await LoadAsync(assignmentId, ct);
+        if (access is null || (access.HelperUserId != userId && access.RequesterUserId != userId))
+            throw new HelpMeOperationException("NOT_FOUND");
+
+        if (access.Status != AssignmentStatus.OnTheWay)
+        {
+            // Arrived, cancelled or closed: sharing has stopped and no position is disclosed.
+            store.Clear(assignmentId);
+
+            return new HelpTrackingResponseDto
+            {
+                AssignmentId = assignmentId, Active = false, Status = access.Status.ToString()
+            };
+        }
+
+        var entry = store.Get(assignmentId);
+
+        return entry is null
+            ? new HelpTrackingResponseDto
+            {
+                AssignmentId = assignmentId, Active = true, Status = access.Status.ToString(), IsStale = true
+            }
+            : Map(assignmentId, access.Status, entry, clock.GetUtcNow());
+    }
+
+    private static HelpTrackingResponseDto Map(
+        Guid assignmentId, AssignmentStatus status, HelpTrackingStore.Entry entry, DateTimeOffset now)
+    {
+        var age = now - entry.UpdatedAt;
+
+        return new HelpTrackingResponseDto
+        {
+            AssignmentId = assignmentId,
+            Active = true,
+            Status = status.ToString(),
+            Latitude = entry.Latitude,
+            Longitude = entry.Longitude,
+            AccuracyMeters = entry.AccuracyMeters,
+            HeadingDegrees = entry.HeadingDegrees,
+            UpdatedAt = entry.UpdatedAt,
+            AgeSeconds = (int)Math.Max(0, age.TotalSeconds),
+            IsStale = age > StaleAfter,
+            RemainingMeters = entry.RemainingMeters,
+            RemainingSeconds = entry.RemainingSeconds,
+            // Arrival time comes from the navigation session's remaining time at the moment of the reading.
+            EstimatedArrivalUtc = entry.RemainingSeconds is { } seconds ? entry.UpdatedAt.AddSeconds(seconds) : null,
+            RoutePolyline = entry.RoutePolyline,
+            RouteDistanceMeters = entry.RouteDistanceMeters,
+            RouteDurationSeconds = entry.RouteDurationSeconds
+        };
+    }
+
+    private static void Validate(HelpTrackingRequestDto r)
+    {
+        var errors = new Dictionary<string, string>();
+        if (r.Latitude is not { } lat || !double.IsFinite(lat) || lat is < -90 or > 90) errors["Latitude"] = "INVALID";
+        if (r.Longitude is not { } lng || !double.IsFinite(lng) || lng is < -180 or > 180) errors["Longitude"] = "INVALID";
+        if (r.Latitude == 0 && r.Longitude == 0) errors["Latitude"] = "INVALID";
+        if (r.AccuracyMeters is { } a && (!double.IsFinite(a) || a < 0 || a > 100000)) errors["AccuracyMeters"] = "INVALID";
+        if (r.HeadingDegrees is { } h && (!double.IsFinite(h) || h < 0 || h > 360)) errors["HeadingDegrees"] = "INVALID";
+        if (r.RemainingMeters is < 0 or > 5_000_000) errors["RemainingMeters"] = "INVALID";
+        if (r.RemainingSeconds is < 0 or > 604_800) errors["RemainingSeconds"] = "INVALID";
+        if (r.RoutePolyline is { Length: > 20000 }) errors["RoutePolyline"] = "TOO_LARGE";
+        if (errors.Count > 0) throw new HelpMeOperationException("VALIDATION_FAILED", errors);
+    }
+}

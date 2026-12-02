@@ -46,6 +46,9 @@ public static class HelpMeServiceRegistration
         else services.TryAddScoped<IHelpNotificationOutbox, DisabledHelpNotificationOutbox>();
 
         services.TryAddScoped<HelpMeOperationRunner>();
+        services.TryAddSingleton<Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingStore>();
+        services.TryAddScoped<Solo_Mate_backend.Services.HelpMe.Tracking.IHelpTrackingService,
+            Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingService>();
         services.TryAddScoped<IHelpMatchingCoordinator, HelpMatchingCoordinator>();
         services.TryAddScoped<IHelpCancellationService, HelpCancellationService>();
         services.TryAddScoped<IHelpRequestService, HelpRequestService>();

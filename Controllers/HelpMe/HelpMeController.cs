@@ -35,7 +35,8 @@ public sealed class HelpMeController(
     IHelperSkillService skills,
     IHelpRequestTimelineService timeline,
     IHelpMeReferenceService reference,
-    IHelpEmergencyDirectoryService emergency) : ControllerBase
+    IHelpEmergencyDirectoryService emergency,
+    Solo_Mate_backend.Services.HelpMe.Tracking.IHelpTrackingService tracking) : ControllerBase
 {
     // ---------- Reference ----------
     [HttpGet("help/categories")]
@@ -188,6 +189,19 @@ public sealed class HelpMeController(
             IdempotencyKey = body.IdempotencyKey
         }, cancellationToken));
     }
+
+    /// <summary>The assigned helper publishes a live position (and route changes) while on the way.</summary>
+    [HttpPut("assignments/{assignmentId:guid}/tracking")]
+    public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingResponseDto>> PublishTracking(
+        Guid assignmentId, [FromBody] Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingRequestDto body,
+        CancellationToken cancellationToken) =>
+        Ok(await tracking.UpdateAsync(UserId(), assignmentId, body, cancellationToken));
+
+    /// <summary>The helper or the requester reads the latest position while the helper is on the way.</summary>
+    [HttpGet("assignments/{assignmentId:guid}/tracking")]
+    public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingResponseDto>> GetTracking(
+        Guid assignmentId, CancellationToken cancellationToken) =>
+        Ok(await tracking.GetAsync(UserId(), assignmentId, cancellationToken));
 
     [HttpPost("assignments/{assignmentId:guid}/withdraw")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

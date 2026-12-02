@@ -200,8 +200,30 @@ internal static class Scenarios
         var assignment = await a.CallAt("assignment detail", "GET", "/api/v1/assignments/{assignmentId}", [assignmentId], helper.AccessToken, null, 200);
         var onTheWay = await a.CallAt("assignment ON_THE_WAY", "PATCH", "/api/v1/assignments/{assignmentId}/status", [assignmentId], helper.AccessToken,
             new { status = "ON_THE_WAY", expectedVersion = assignment.Str("version"), idempotencyKey = c.Key("otw") }, 200);
+        // Live tracking: the helper publishes while on the way; the requester follows; nobody else can.
+        var fix = new
+        {
+            latitude = Lat + 0.0015, longitude = Lon, accuracyMeters = 8.0, headingDegrees = 90.0,
+            remainingMeters = 420, remainingSeconds = 150,
+            routePolyline = "_p~iF~ps|U_ulLnnqC_mqNvxq`@", routeDistanceMeters = 520, routeDurationSeconds = 180
+        };
+        await a.CallAt("tracking publish", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], helper.AccessToken, fix, 200);
+        var followed = await a.CallAt("tracking read (requester)", "GET", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], requester.AccessToken, null, 200);
+        a.Assert(followed.Body.Contains("\"active\":true") && followed.Body.Contains("estimatedArrivalUtc") && followed.Body.Contains("routePolyline"),
+            "requester sees the helper position, route and ETA");
+        await a.CallAt("tracking publish too soon", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], helper.AccessToken, fix, 429);
+        await a.CallAt("tracking publish by requester refused", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], requester.AccessToken, fix, 404);
+        await a.CallAt("tracking read by a stranger refused", "GET", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], second.AccessToken, null, 404);
+        await a.CallAt("tracking publish with bad coordinates", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], helper.AccessToken,
+            new { latitude = 999.0, longitude = Lon }, 400);
+
         await a.CallAt("assignment ARRIVED", "PATCH", "/api/v1/assignments/{assignmentId}/status", [assignmentId], helper.AccessToken,
             new { status = "ARRIVED", expectedVersion = onTheWay.Str("version"), idempotencyKey = c.Key("arrived") }, 200);
+        var stopped = await a.CallAt("tracking read after ARRIVED", "GET", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], requester.AccessToken, null, 200);
+        a.Assert(stopped.Body.Contains("\"active\":false") &&
+                 (!stopped.Root.TryGetProperty("latitude", out var stoppedLat) || stoppedLat.ValueKind == System.Text.Json.JsonValueKind.Null),
+            "after ARRIVED sharing has stopped and no position is disclosed");
+        await a.CallAt("tracking publish after ARRIVED rejected", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], helper.AccessToken, fix, 409);
         detail = await a.CallAt("request detail (arrived)", "GET", "/api/v1/help-requests/{requestId}", [requestId], requester.AccessToken, null, 200);
         await a.CallAt("complete request", "POST", "/api/v1/help-requests/{requestId}/complete", [requestId], requester.AccessToken,
             new { expectedVersion = detail.Str("version"), idempotencyKey = c.Key("complete") }, 200);

@@ -57,6 +57,7 @@ public sealed class HelpMeOperationException : Exception
         ["FEEDBACK_ALREADY_SUBMITTED"] = 409, ["ACTIVE_ASSISTANCE_CANCELLATION"] = 409,
         ["PREFERENCES_NOT_INITIALIZED"] = 409, ["HELPING_MODE_DISABLED"] = 409,
         ["OFFER_EXPIRED"] = 410,
+        ["TRACKING_TOO_FREQUENT"] = 429,
         ["EMERGENCY_DIRECTORY_UNAVAILABLE"] = 503
     };
 
