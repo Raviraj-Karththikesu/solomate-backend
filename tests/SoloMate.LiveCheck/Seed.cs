@@ -212,13 +212,13 @@ internal sealed class Seeder(string database, string run)
         return profile.ProviderId;
     }
 
-    public async Task<Guid> ListingAsync(Guid providerId, Guid categoryId, string label)
+    public async Task<Guid> ListingAsync(Guid providerId, Guid categoryId, string label, string status = "Draft")
     {
         await using var db = Db();
         var listing = new ProviderListing
         {
             ProviderId = providerId, CategoryId = categoryId, ListingType = "Service", Title = $"LiveCheck {run} {label}",
-            Description = "Synthetic listing", Status = "Draft", UpdatedAt = DateTimeOffset.UtcNow
+            Description = "Synthetic listing", Status = status, UpdatedAt = DateTimeOffset.UtcNow
         };
         db.Add(listing);
         await db.SaveChangesAsync();

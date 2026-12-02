@@ -74,6 +74,18 @@ internal static class Scenarios
         user.RefreshToken = refreshed.Str("refreshToken");
         a.Assert(user.RefreshToken != oldRefresh, "refresh issued a new refresh token");
 
+        var newPassword = "Changed-" + c.Seed.Run + "-Pw1!";
+        await a.Call("change password anonymous", "POST", "/api/auth/change-password", null,
+            new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 401);
+        await a.Call("change password wrong current", "POST", "/api/auth/change-password", user.AccessToken,
+            new { currentPassword = "Wrong-password-" + c.Seed.Run, newPassword, confirmPassword = newPassword }, 400);
+        // These hosts configure no compromised-password source (P-2), so a new password cannot be
+        // verified and the change fails closed with 400; the session must stay valid afterwards.
+        await a.Call("change password fails closed without a password-safety source", "POST", "/api/auth/change-password",
+            user.AccessToken, new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 400);
+        await a.Call("change password rejects mismatched confirmation", "POST", "/api/auth/change-password",
+            user.AccessToken, new { currentPassword = user.Password, newPassword, confirmPassword = newPassword + "x" }, 400);
+
         await a.Call("logout anonymous", "POST", "/api/auth/logout", null, new { refreshToken = user.RefreshToken }, 401);
         await a.Call("logout", "POST", "/api/auth/logout", user.AccessToken, new { refreshToken = user.RefreshToken }, 204, 200);
         await a.Call("refresh after logout rejected", "POST", "/api/auth/refresh", null, new { refreshToken = user.RefreshToken }, 401);
@@ -365,6 +377,22 @@ internal static class Scenarios
         await a.CallAt("provider review", "POST", "/api/v1/admin/provider-profiles/{id}/review", [providerId], t,
             new { decision = "ChangesRequested", reason = "LiveCheck synthetic feedback", expectedVersion = provider.Str("version") }, 200);
 
+        var lister = await c.Seed.UserAsync("admin-listing-owner", UserRole.ServiceProvider);
+        var listerProfile = await c.Seed.ProviderProfileAsync(lister.Id, "Approved", "admin listing");
+        var listingCategory = await c.Seed.ActiveCategoryAsync("livecheck-admin-listing-" + c.Seed.Run);
+        var pendingListing = await c.Seed.ListingAsync(listerProfile, listingCategory, "pending listing", "PendingReview");
+        var pendingVersion = await c.Seed.QueryAsync(db => db.Set<ProviderListing>().Where(l => l.ListingId == pendingListing)
+            .Select(l => l.RowVersion).SingleAsync());
+        await a.Call("listing queue anonymous", "GET", "/api/v1/admin/listings", null, null, 401);
+        await a.Call("listing queue wrong role", "GET", "/api/v1/admin/listings", reporter.AccessToken, null, 403);
+        await a.CallAt("listing queue", "GET", "/api/v1/admin/listings", ["status=PendingReview&page=1&pageSize=20"], t, null, 200);
+        await a.CallAt("listing review needs a reason", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Approved", reason = "", expectedVersion = Convert.ToBase64String(pendingVersion) }, 400);
+        await a.CallAt("listing review approves and publishes", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Approved", reason = "LiveCheck synthetic approval", expectedVersion = Convert.ToBase64String(pendingVersion) }, 200);
+        await a.CallAt("listing review is not repeatable", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Rejected", reason = "LiveCheck repeat", expectedVersion = Convert.ToBase64String(pendingVersion) }, 409);
+
         await a.CallAt("reports list", "GET", "/api/v1/admin/reports", ["sort=newest&page=1&pageSize=20"], t, null, 200);
         var report = await a.CallAt("report detail", "GET", "/api/v1/admin/reports/{reportId}", [reportId], t, null, 200);
         var review = await a.CallAt("report start review", "POST", "/api/v1/admin/reports/{reportId}/start-review", [reportId], t,
@@ -589,9 +617,9 @@ internal static class Scenarios
         var me = await a.Call("profile", "GET", root + "/me", newcomer.AccessToken, null, 200);
         var patched = await a.Call("update profile", "PATCH", root + "/me", newcomer.AccessToken,
             new { businessName = "LiveCheck Business Renamed " + c.Seed.Run, expectedVersion = me.Str("version") }, 200);
-        // Submission eligibility awaits approval (ProviderProfileMutationPolicy: PolicyPending).
-        await a.Call("submit profile (policy pending)", "POST", root + "/me/submit", newcomer.AccessToken,
-            new { expectedVersion = patched.Str("version") }, 409);
+        // Submission: Draft/ChangesRequested profiles with a description are accepted (PendingReview).
+        await a.Call("submit profile", "POST", root + "/me/submit", newcomer.AccessToken,
+            new { expectedVersion = patched.Str("version") }, 200);
         _ = created;
 
         var e = established.AccessToken;
@@ -605,8 +633,8 @@ internal static class Scenarios
         var got = await a.CallAt("listing detail", "GET", root + "/listings/{listingId}", [listingId], e, null, 200);
         var updated = await a.CallAt("update listing", "PATCH", root + "/listings/{listingId}", [listingId], e,
             new { title = "LiveCheck Listing Renamed " + c.Seed.Run, expectedVersion = got.Str("version") }, 200);
-        await a.CallAt("submit listing (policy pending)", "POST", root + "/listings/{listingId}/submit", [listingId], e,
-            new { expectedVersion = updated.Str("version") }, 409);
+        await a.CallAt("submit listing", "POST", root + "/listings/{listingId}/submit", [listingId], e,
+            new { expectedVersion = updated.Str("version") }, 200);
         await a.Call("dashboard summary", "GET", root + "/dashboard/summary", e, null, 200);
 
         await a.Call("documents", "GET", root + "/documents", e, null, 200);
