@@ -74,6 +74,20 @@ internal static class Scenarios
         user.RefreshToken = refreshed.Str("refreshToken");
         a.Assert(user.RefreshToken != oldRefresh, "refresh issued a new refresh token");
 
+        var newPassword = "Changed-" + c.Seed.Run + "-Pw1!";
+        await a.Call("change password anonymous", "POST", "/api/auth/change-password", null,
+            new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 401);
+        await a.Call("change password wrong current", "POST", "/api/auth/change-password", user.AccessToken,
+            new { currentPassword = "Wrong-password-" + c.Seed.Run, newPassword, confirmPassword = newPassword }, 400);
+        await a.Call("change password", "POST", "/api/auth/change-password", user.AccessToken,
+            new { currentPassword = user.Password, newPassword, confirmPassword = newPassword }, 204, 200);
+        await a.Call("login with the new password", "POST", "/api/auth/login", null,
+            new { email = user.Email, password = newPassword }, 200);
+        var relogin = await a.Call("login again for logout", "POST", "/api/auth/login", null,
+            new { email = user.Email, password = newPassword }, 200);
+        user.AccessToken = relogin.Str("accessToken");
+        user.RefreshToken = relogin.Str("refreshToken");
+
         await a.Call("logout anonymous", "POST", "/api/auth/logout", null, new { refreshToken = user.RefreshToken }, 401);
         await a.Call("logout", "POST", "/api/auth/logout", user.AccessToken, new { refreshToken = user.RefreshToken }, 204, 200);
         await a.Call("refresh after logout rejected", "POST", "/api/auth/refresh", null, new { refreshToken = user.RefreshToken }, 401);
@@ -364,6 +378,22 @@ internal static class Scenarios
         var provider = await a.CallAt("provider profile detail", "GET", "/api/v1/admin/provider-profiles/{id}", [providerId], t, null, 200);
         await a.CallAt("provider review", "POST", "/api/v1/admin/provider-profiles/{id}/review", [providerId], t,
             new { decision = "ChangesRequested", reason = "LiveCheck synthetic feedback", expectedVersion = provider.Str("version") }, 200);
+
+        var lister = await c.Seed.UserAsync("admin-listing-owner", UserRole.ServiceProvider);
+        var listerProfile = await c.Seed.ProviderProfileAsync(lister.Id, "Approved", "admin listing");
+        var listingCategory = await c.Seed.ActiveCategoryAsync("livecheck-admin-listing-" + c.Seed.Run);
+        var pendingListing = await c.Seed.ListingAsync(listerProfile, listingCategory, "pending listing", "PendingReview");
+        var pendingVersion = await c.Seed.QueryAsync(db => db.Set<ProviderListing>().Where(l => l.ListingId == pendingListing)
+            .Select(l => l.RowVersion).SingleAsync());
+        await a.Call("listing queue anonymous", "GET", "/api/v1/admin/listings", null, null, 401);
+        await a.Call("listing queue wrong role", "GET", "/api/v1/admin/listings", reporter.AccessToken, null, 403);
+        await a.CallAt("listing queue", "GET", "/api/v1/admin/listings", ["status=PendingReview&page=1&pageSize=20"], t, null, 200);
+        await a.CallAt("listing review needs a reason", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Approved", reason = "", expectedVersion = Convert.ToBase64String(pendingVersion) }, 400);
+        await a.CallAt("listing review approves and publishes", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Approved", reason = "LiveCheck synthetic approval", expectedVersion = Convert.ToBase64String(pendingVersion) }, 200);
+        await a.CallAt("listing review is not repeatable", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
+            new { decision = "Rejected", reason = "LiveCheck repeat", expectedVersion = Convert.ToBase64String(pendingVersion) }, 409);
 
         await a.CallAt("reports list", "GET", "/api/v1/admin/reports", ["sort=newest&page=1&pageSize=20"], t, null, 200);
         var report = await a.CallAt("report detail", "GET", "/api/v1/admin/reports/{reportId}", [reportId], t, null, 200);
