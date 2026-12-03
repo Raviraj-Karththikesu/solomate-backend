@@ -266,6 +266,43 @@ public sealed class ChatHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
+    /// <summary>
+    /// Follow a helper who is on the way. Only the assigned helper and the requester of a live
+    /// assignment may join; the group receives the content-free event HelpMeTrackingChanged
+    /// and reads the position over REST.
+    /// </summary>
+    public async Task JoinHelpTracking(Guid assignmentId)
+    {
+        try
+        {
+            var actorId = await RequireActorAsync();
+            var tracking = _services.GetRequiredService<
+                Solo_Mate_backend.Services.HelpMe.Tracking.IHelpTrackingService>();
+
+            if (!await tracking.CanFollowAsync(
+                    actorId, assignmentId, Context.ConnectionAborted))
+            {
+                throw new HubException("ACCESS_DENIED");
+            }
+
+            await Groups.AddToGroupAsync(
+                Context.ConnectionId,
+                Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingService.Group(assignmentId),
+                Context.ConnectionAborted);
+        }
+        catch
+        {
+            throw new HubException("ACCESS_DENIED");
+        }
+    }
+
+    public async Task LeaveHelpTracking(Guid assignmentId)
+    {
+        await Groups.RemoveFromGroupAsync(
+            Context.ConnectionId,
+            Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingService.Group(assignmentId));
+    }
+
     public async Task LeaveConversation(Guid conversationId)
     {
         Registry.Unsubscribe(

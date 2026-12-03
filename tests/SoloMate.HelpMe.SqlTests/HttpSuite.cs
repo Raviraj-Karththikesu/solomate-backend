@@ -38,6 +38,7 @@ internal static class HttpSuite
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connection));
         builder.Services.AddHelpMeModule(builder.Configuration, builder.Environment);
+        builder.Services.AddSignalR(); // live tracking notifies the hub
         builder.Services.AddControllers().ConfigureApplicationPartManager(m =>
         {
             m.ApplicationParts.Clear();

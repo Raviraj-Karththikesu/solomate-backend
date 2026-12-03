@@ -77,6 +77,8 @@ internal static class Fixture
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddLogging();
+        // Live tracking notifies the hub; these tests only need a hub that accepts and drops messages.
+        services.AddSingleton<Microsoft.AspNetCore.SignalR.IHubContext<Solo_Mate_backend.Hubs.ChatHub>, SilentHubContext>();
         services.AddSingleton<TimeProvider>(clock);
         services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connection));
         services.AddHelpMeModule(configuration, new DevelopmentEnvironment());
@@ -154,4 +156,27 @@ internal sealed class Seeder(IServiceProvider root, ManualClock clock)
         await using var scope = root.CreateAsyncScope();
         return await query(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
+}
+
+/// <summary>A hub context that accepts every message and sends nothing (no SignalR host in these tests).</summary>
+internal sealed class SilentHubContext :
+    Microsoft.AspNetCore.SignalR.IHubContext<Solo_Mate_backend.Hubs.ChatHub>,
+    Microsoft.AspNetCore.SignalR.IHubClients,
+    Microsoft.AspNetCore.SignalR.IClientProxy,
+    Microsoft.AspNetCore.SignalR.IGroupManager
+{
+    Microsoft.AspNetCore.SignalR.IHubClients Microsoft.AspNetCore.SignalR.IHubContext<Solo_Mate_backend.Hubs.ChatHub>.Clients => this;
+    Microsoft.AspNetCore.SignalR.IGroupManager Microsoft.AspNetCore.SignalR.IHubContext<Solo_Mate_backend.Hubs.ChatHub>.Groups => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy All => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy Client(string connectionId) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy Clients(IReadOnlyList<string> connectionIds) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy Group(string groupName) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy Groups(IReadOnlyList<string> groupNames) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy User(string userId) => this;
+    public Microsoft.AspNetCore.SignalR.IClientProxy Users(IReadOnlyList<string> userIds) => this;
+    public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
