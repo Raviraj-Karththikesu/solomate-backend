@@ -18,7 +18,7 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
                 "DATALENGTH([RequestHash]) = 32");
             table.HasCheckConstraint(
                 "CK_Messages_Kind",
-                ConnectMeSql.ExactCode("Kind", "'Text', 'Image', 'Pdf', 'Location', 'Contact'"));
+                ConnectMeSql.ExactCode("Kind", "'Text', 'Image', 'Pdf', 'Location', 'Contact', 'TripShare'"));
             table.HasCheckConstraint(
                 "CK_Messages_Reply",
                 "[ReplyToMessageId] <> [MessageId]");
@@ -32,7 +32,7 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
                 "([Kind] = 'Text' AND [Text] IS NOT NULL AND " +
                 ProfileTextChecks.Nonblank("Text") + " AND [PayloadJson] IS NULL) OR " +
                 "([Kind] IN ('Image', 'Pdf') AND [PayloadJson] IS NULL) OR " +
-                "([Kind] IN ('Location', 'Contact') AND [PayloadJson] IS NOT NULL)))");
+                "([Kind] IN ('Location', 'Contact', 'TripShare') AND [PayloadJson] IS NOT NULL)))");
             table.HasCheckConstraint(
                 "CK_Messages_EditTime",
                 "[EditedAt] >= [SentAt]");

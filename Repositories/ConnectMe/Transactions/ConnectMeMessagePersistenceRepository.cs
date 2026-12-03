@@ -252,7 +252,7 @@ public sealed class ConnectMeMessagePersistenceRepository
         }
 
         if (stored.Kind is not
-            ("Text" or "Location" or "Contact" or "Image" or "Pdf"))
+            ("Text" or "Location" or "Contact" or "Image" or "Pdf" or "TripShare"))
         {
             throw new ValidationException(
                 "This message replay is not yet enabled.");
@@ -260,6 +260,7 @@ public sealed class ConnectMeMessagePersistenceRepository
 
         LocationPayloadDto? location = null;
         ContactPayloadDto? contact = null;
+        TripSharePayloadDto? tripShare = null;
 
         switch (stored.Kind)
         {
@@ -280,6 +281,11 @@ public sealed class ConnectMeMessagePersistenceRepository
 
             case "Contact":
                 contact = ReadPayload<ContactPayloadDto>(
+                    stored.PayloadJson);
+                break;
+
+            case "TripShare":
+                tripShare = ReadPayload<TripSharePayloadDto>(
                     stored.PayloadJson);
                 break;
         }
@@ -334,6 +340,7 @@ public sealed class ConnectMeMessagePersistenceRepository
                 Text = stored.Text,
                 Location = location,
                 Contact = contact,
+                TripId = tripShare?.TripId,
                 AttachmentIds = assignedAttachments
                     .Select(item => item.AttachmentId)
                     .ToList(),
@@ -372,6 +379,7 @@ public sealed class ConnectMeMessagePersistenceRepository
             Text = stored.Text,
             Location = location,
             Contact = contact,
+            TripShare = tripShare,
             Attachments = visibleAttachments,
             ReplyToMessageId = replyId,
             SentAt = stored.SentAt.UtcDateTime,
@@ -381,6 +389,92 @@ public sealed class ConnectMeMessagePersistenceRepository
             Version = stored.RowVersion.ToArray(),
             IsDeleted = false,
             IsForwarded = stored.IsForwarded
+        };
+    }
+
+    /// <summary>
+    /// Builds the read-only snapshot for a TripShare message from the
+    /// sender's own trip. Another user's, deleted or unknown trip is
+    /// refused with the same answer; only Saved, Active or Completed trips
+    /// can be shared, and private notes are never copied.
+    /// </summary>
+    private async Task<TripSharePayloadDto> BuildTripSnapshotAsync(
+        Guid actorId,
+        Guid tripId,
+        CancellationToken ct)
+    {
+        var trip = await _db.Trips
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item =>
+                item.TripId == tripId &&
+                item.UserId == actorId &&
+                !item.IsDeleted,
+                ct);
+
+        if (trip is null)
+        {
+            throw new UnauthorizedAccessException(
+                "Trip is unavailable.");
+        }
+
+        if (trip.Status is not ("Saved" or "Active" or "Completed"))
+        {
+            throw new ValidationException(
+                "Only a saved trip can be shared.");
+        }
+
+        var districtName = await _db.Districts
+            .AsNoTracking()
+            .Where(item => item.DistrictId == trip.DistrictId)
+            .Select(item => item.Name)
+            .FirstOrDefaultAsync(ct);
+
+        var days = await _db.ItineraryDays
+            .AsNoTracking()
+            .Where(item => item.TripId == tripId && item.IsActive)
+            .OrderBy(item => item.DayNumber)
+            .ToListAsync(ct);
+
+        var stops = await (
+            from stop in _db.TripStops.AsNoTracking()
+            join attraction in _db.Attractions.AsNoTracking()
+                on stop.AttractionId equals attraction.AttractionId
+            where stop.TripId == tripId
+            orderby stop.SortOrder
+            select new
+            {
+                stop.DayId,
+                stop.AttractionId,
+                attraction.Name,
+                stop.VisitMinutes,
+                stop.PlannedArrivalUtc
+            }).ToListAsync(ct);
+
+        var dayDtos = days.Select(day => new TripShareDayDto
+        {
+            DayNumber = day.DayNumber,
+            Date = day.LocalDate,
+            Places = stops
+                .Where(stop => stop.DayId == day.DayId)
+                .Select(stop => new TripSharePlaceDto
+                {
+                    AttractionId = stop.AttractionId,
+                    Name = stop.Name,
+                    VisitMinutes = stop.VisitMinutes,
+                    PlannedArrivalUtc = stop.PlannedArrivalUtc
+                })
+                .ToList()
+        }).ToList();
+
+        return new TripSharePayloadDto
+        {
+            TripId = trip.TripId,
+            Title = trip.Title,
+            DistrictName = districtName,
+            StartDate = trip.StartDate,
+            EndDate = trip.EndDate,
+            PlaceCount = dayDtos.Sum(day => day.Places.Count),
+            Days = dayDtos
         };
     }
 
@@ -1199,7 +1293,8 @@ public sealed class ConnectMeMessagePersistenceRepository
             AttachmentIds = request.AttachmentIds.ToList(),
             ReplyToMessageId = request.ReplyToMessageId,
             Location = request.Location,
-            Contact = request.Contact
+            Contact = request.Contact,
+            TripId = request.TripId
         };
 
         string canonicalHash =
@@ -1268,8 +1363,17 @@ public sealed class ConnectMeMessagePersistenceRepository
             long changeSequence =
                 checked(connection.LastChangeSequence + 1);
 
+            TripSharePayloadDto? tripSnapshot =
+                input.Kind == "TripShare"
+                    ? await BuildTripSnapshotAsync(
+                        actorId, input.TripId!.Value, ct)
+                    : null;
+
             string? payload = input.Kind switch
             {
+                "TripShare" => JsonSerializer.Serialize(
+                    tripSnapshot, JsonOptions),
+
                 "Location" => JsonSerializer.Serialize(
                     input.Location, JsonOptions),
 
@@ -1355,6 +1459,7 @@ public sealed class ConnectMeMessagePersistenceRepository
                 Text = message.Text,
                 Location = input.Location,
                 Contact = input.Contact,
+                TripShare = tripSnapshot,
                 ReplyToMessageId = input.ReplyToMessageId,
                 Attachments = attachments
                     .OrderBy(item => item.CreatedAt)

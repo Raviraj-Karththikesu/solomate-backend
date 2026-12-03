@@ -25,6 +25,8 @@ public sealed class MessageResponseDto
 
     public ContactPayloadDto? Contact { get; init; }
 
+    public TripSharePayloadDto? TripShare { get; init; }
+
     public Guid? ReplyToMessageId { get; init; }
 
     public DateTime SentAt { get; init; }
