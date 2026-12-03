@@ -198,6 +198,12 @@ public sealed class HelpMeController(
         Ok(await tracking.UpdateAsync(UserId(), assignmentId, body, cancellationToken));
 
     /// <summary>The helper or the requester reads the latest position while the helper is on the way.</summary>
+    /// <summary>Assigned helper only: the traveler's exact point for in-app navigation, while assigned or on the way.</summary>
+    [HttpGet("assignments/{assignmentId:guid}/destination")]
+    public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpDestinationResponseDto>> GetDestination(
+        Guid assignmentId, CancellationToken cancellationToken) =>
+        Ok(await tracking.GetDestinationAsync(UserId(), assignmentId, cancellationToken));
+
     [HttpGet("assignments/{assignmentId:guid}/tracking")]
     public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingResponseDto>> GetTracking(
         Guid assignmentId, CancellationToken cancellationToken) =>

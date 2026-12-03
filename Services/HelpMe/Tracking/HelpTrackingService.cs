@@ -54,8 +54,26 @@ public sealed class HelpTrackingResponseDto
     public int? RouteDurationSeconds { get; init; }
 }
 
+/// <summary>
+/// Where the assigned helper is going: the traveler's exact point, for in-app navigation only.
+/// </summary>
+public sealed class HelpDestinationResponseDto
+{
+    public Guid AssignmentId { get; init; }
+    public double Latitude { get; init; }
+    public double Longitude { get; init; }
+    public string? LocationLabel { get; init; }
+    public DateTimeOffset? LocationCapturedAt { get; init; }
+}
+
 public interface IHelpTrackingService
 {
+    /// <summary>
+    /// The traveler's exact point, only for the assigned helper, only while the assignment is
+    /// Assigned or On the way, and only if the traveler consented to share their location.
+    /// </summary>
+    Task<HelpDestinationResponseDto> GetDestinationAsync(Guid userId, Guid assignmentId, CancellationToken ct);
+
     Task<HelpTrackingResponseDto> UpdateAsync(Guid userId, Guid assignmentId, HelpTrackingRequestDto request, CancellationToken ct);
 
     Task<HelpTrackingResponseDto> GetAsync(Guid userId, Guid assignmentId, CancellationToken ct);
@@ -113,6 +131,49 @@ public sealed class HelpTrackingService(
                where assignment.Id == assignmentId
                select new Access(assignment.HelperUserId, request.RequesterUserId, assignment.Status))
             .FirstOrDefaultAsync(ct);
+
+    public async Task<HelpDestinationResponseDto> GetDestinationAsync(
+        Guid userId, Guid assignmentId, CancellationToken ct)
+    {
+        var row = await (from assignment in db.HelpAssignments.AsNoTracking()
+                         join request in db.HelpRequests.AsNoTracking() on assignment.HelpRequestId equals request.Id
+                         where assignment.Id == assignmentId
+                         select new
+                         {
+                             assignment.HelperUserId,
+                             assignment.Status,
+                             RequestStatus = request.Status,
+                             request.LocationSharingConsent,
+                             request.Latitude,
+                             request.Longitude,
+                             request.LocationLabel,
+                             request.LocationCapturedAt
+                         })
+            .FirstOrDefaultAsync(ct);
+
+        // Anyone but the assigned helper gets the same answer as an unknown assignment.
+        if (row is null || row.HelperUserId != userId) throw new HelpMeOperationException("NOT_FOUND");
+
+        // Navigation ends at arrival, cancellation or completion: the point is no longer disclosed.
+        var live = row.Status is AssignmentStatus.Assigned or AssignmentStatus.OnTheWay
+                   && row.RequestStatus is HelpRequestStatus.Accepted or HelpRequestStatus.OnTheWay;
+        if (!live)
+            throw new HelpMeOperationException("INVALID_STATE",
+                new Dictionary<string, string> { ["Destination"] = "NOT_ACTIVE" });
+
+        // Without the traveler's consent, or without a point, there is nothing to navigate to.
+        if (!row.LocationSharingConsent || row.Latitude is null || row.Longitude is null)
+            throw new HelpMeOperationException("NOT_FOUND");
+
+        return new HelpDestinationResponseDto
+        {
+            AssignmentId = assignmentId,
+            Latitude = (double)row.Latitude.Value,
+            Longitude = (double)row.Longitude.Value,
+            LocationLabel = row.LocationLabel,
+            LocationCapturedAt = row.LocationCapturedAt
+        };
+    }
 
     public async Task<bool> CanFollowAsync(Guid userId, Guid assignmentId, CancellationToken ct)
     {
