@@ -393,6 +393,25 @@ internal static class Scenarios
         await a.CallAt("listing review is not repeatable", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
             new { decision = "Rejected", reason = "LiveCheck repeat", expectedVersion = Convert.ToBase64String(pendingVersion) }, 409);
 
+        // Catalogue place management (the places Trip Planning and Local Lens share).
+        var placeDistrict = await c.Seed.QueryAsync(db => db.Districts.Where(d => d.IsActive).Select(d => d.DistrictId).FirstAsync());
+        var placeName = "LiveCheck Place " + c.Seed.Run;
+        var place = await a.Call("place create", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName, description = "Synthetic place", latitude = 7.29, longitude = 80.63, defaultVisitMinutes = 30 }, 201);
+        var placeId = place.Id("attractionId");
+        await a.Call("place create duplicate name", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName, latitude = 7.29, longitude = 80.63 }, 409);
+        await a.Call("place create bad coordinates", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName + " bad", latitude = 123, longitude = 80.6 }, 400);
+        await a.Call("place create wrong role", "POST", "/api/v1/admin/places", reporter.AccessToken,
+            new { districtId = placeDistrict, name = placeName + " role", latitude = 7, longitude = 80 }, 403);
+        await a.Call("place districts", "GET", "/api/v1/admin/places/districts", t, null, 200);
+        await a.CallAt("place detail", "GET", "/api/v1/admin/places/{id}", [placeId], t, null, 200);
+        await a.CallAt("place list", "GET", "/api/v1/admin/places", ["search=" + Uri.EscapeDataString(placeName) + "&page=1&pageSize=20"], t, null, 200);
+        await a.CallAt("place update", "PUT", "/api/v1/admin/places/{id}", [placeId], t,
+            new { districtId = placeDistrict, name = placeName, description = "Edited", latitude = 7.2907, longitude = 80.6338, defaultVisitMinutes = 45 }, 200);
+        await a.CallAt("place deactivate", "PATCH", "/api/v1/admin/places/{id}/status", [placeId], t, new { isActive = false }, 200);
+
         await a.CallAt("reports list", "GET", "/api/v1/admin/reports", ["sort=newest&page=1&pageSize=20"], t, null, 200);
         var report = await a.CallAt("report detail", "GET", "/api/v1/admin/reports/{reportId}", [reportId], t, null, 200);
         var review = await a.CallAt("report start review", "POST", "/api/v1/admin/reports/{reportId}/start-review", [reportId], t,
