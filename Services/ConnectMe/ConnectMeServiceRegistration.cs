@@ -55,6 +55,11 @@ public static class ConnectMeServiceRegistration
         services.TryAddSingleton(
             new ConnectMeCursorProtector(key));
 
+        // Photo and PDF attachments: limits from ConnectMe:Attachments (off when absent).
+        services.TryAddSingleton(
+            ChatAttachmentPolicy.FromConfiguration(configuration));
+        services.TryAddScoped<IChatAttachmentService, ChatAttachmentService>();
+
         services.TryAddScoped<
             Solo_Mate_backend.Interfaces.Repositories.ConnectMe.IDiscoveryPreferenceRepository,
             Solo_Mate_backend.Repositories.ConnectMe.DiscoveryPreferenceRepository>();

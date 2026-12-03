@@ -19,6 +19,12 @@ public sealed class LocalLensListingDto
 
     public string? LocationLabel { get; init; }
 
+    /// <summary>The catalogue place (Trip Planning attraction) this content belongs to, if any.</summary>
+    public Guid? AttractionId { get; init; }
+
+    /// <summary>First image of the listing; fetch it with GET listings/{listingId}/media/{imageMediaId}.</summary>
+    public Guid? ImageMediaId { get; init; }
+
     public decimal? PriceMin { get; init; }
 
     public decimal? PriceMax { get; init; }

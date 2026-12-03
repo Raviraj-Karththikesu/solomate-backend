@@ -167,8 +167,8 @@ try
         var identity = await Database.ReadIdentityAsync(profile.Database);
         var guard = new LiveApi(profile.Name, new HttpClient(), results);
         guard.SwaggerOperations.Add("CHECK -");
-        guard.Assert(identity.DatabaseName == profile.Database && identity.Migrations == 10 && identity.Tables == 56,
-            $"isolated catalogue identity read at run time (10 migrations, {identity.Tables} tables)");
+        guard.Assert(identity.DatabaseName == profile.Database && identity.Migrations == 11 && identity.Tables == 56,
+            $"isolated catalogue identity read at run time (11 migrations, {identity.Tables} tables)");
 
         var env = profile.Environment(identity);
         await using var host = HostProcess.Start(dotnet, dll, root, env);

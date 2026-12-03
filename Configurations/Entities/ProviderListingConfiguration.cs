@@ -101,6 +101,17 @@ public class ProviderListingConfiguration
             .HasForeignKey(x => x.CategoryId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        entity.HasOne<Attraction>()
+            .WithMany()
+            .HasForeignKey(x => x.AttractionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasIndex(x => new
+        {
+            x.AttractionId,
+            x.Status
+        });
+
         entity.HasIndex(x => new
         {
             x.ProviderId,

@@ -393,6 +393,25 @@ internal static class Scenarios
         await a.CallAt("listing review is not repeatable", "POST", "/api/v1/admin/listings/{id}/review", [pendingListing], t,
             new { decision = "Rejected", reason = "LiveCheck repeat", expectedVersion = Convert.ToBase64String(pendingVersion) }, 409);
 
+        // Catalogue place management (the places Trip Planning and Local Lens share).
+        var placeDistrict = await c.Seed.QueryAsync(db => db.Districts.Where(d => d.IsActive).Select(d => d.DistrictId).FirstAsync());
+        var placeName = "LiveCheck Place " + c.Seed.Run;
+        var place = await a.Call("place create", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName, description = "Synthetic place", latitude = 7.29, longitude = 80.63, defaultVisitMinutes = 30 }, 201);
+        var placeId = place.Id("attractionId");
+        await a.Call("place create duplicate name", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName, latitude = 7.29, longitude = 80.63 }, 409);
+        await a.Call("place create bad coordinates", "POST", "/api/v1/admin/places", t,
+            new { districtId = placeDistrict, name = placeName + " bad", latitude = 123, longitude = 80.6 }, 400);
+        await a.Call("place create wrong role", "POST", "/api/v1/admin/places", reporter.AccessToken,
+            new { districtId = placeDistrict, name = placeName + " role", latitude = 7, longitude = 80 }, 403);
+        await a.Call("place districts", "GET", "/api/v1/admin/places/districts", t, null, 200);
+        await a.CallAt("place detail", "GET", "/api/v1/admin/places/{id}", [placeId], t, null, 200);
+        await a.CallAt("place list", "GET", "/api/v1/admin/places", ["search=" + Uri.EscapeDataString(placeName) + "&page=1&pageSize=20"], t, null, 200);
+        await a.CallAt("place update", "PUT", "/api/v1/admin/places/{id}", [placeId], t,
+            new { districtId = placeDistrict, name = placeName, description = "Edited", latitude = 7.2907, longitude = 80.6338, defaultVisitMinutes = 45 }, 200);
+        await a.CallAt("place deactivate", "PATCH", "/api/v1/admin/places/{id}/status", [placeId], t, new { isActive = false }, 200);
+
         await a.CallAt("reports list", "GET", "/api/v1/admin/reports", ["sort=newest&page=1&pageSize=20"], t, null, 200);
         var report = await a.CallAt("report detail", "GET", "/api/v1/admin/reports/{reportId}", [reportId], t, null, 200);
         var review = await a.CallAt("report start review", "POST", "/api/v1/admin/reports/{reportId}/start-review", [reportId], t,
@@ -458,6 +477,13 @@ internal static class Scenarios
             new { targetConnectionId = connectionThird, clientMessageId = Guid.NewGuid() }, 200);
         await a.CallAt("delete for me", "POST", root + "/chat/messages/{messageId}/delete-for-me", [messageId], t,
             new { operationId = Guid.NewGuid() }, 200, 204);
+        // Attachment uploads are not configured on this host, so a valid upload fails closed with 503;
+        // a missing file is rejected first, and an unknown attachment reads as 404 (no existence leak).
+        await a.Call("upload attachment without a file", "POST", root + "/chat/attachments", t,
+            new MultipartFormDataContent { { new StringContent(connection.ToString()), "connectionId" }, { new StringContent("Image"), "kind" } }, 400);
+        await a.Call("upload attachment (uploads not enabled)", "POST", root + "/chat/attachments", t,
+            Multipart(("connectionId", connection.ToString()), ("kind", "Image")), 503);
+        await a.CallAt("unknown attachment", "GET", root + "/chat/attachments/{attachmentId}", [Guid.NewGuid()], buddy.AccessToken, null, 404);
         await a.Call("inbox", "GET", root + "/chat/inbox", t, null, 200);
         await a.CallAt("change feed", "GET", root + "/chat/connections/{connectionId}/changes", [connection], t, null, 200);
         var pinned = await a.CallAt("pin conversation", "PATCH", root + "/chat/connections/{connectionId}/preferences", [connection], t,
@@ -615,6 +641,8 @@ internal static class Scenarios
         await a.CallAt("local lens listings", "GET", "/api/v1/local-lens/listings", ["page=1&pageSize=20"], traveler.AccessToken, null, 200);
         await a.CallAt("local lens rejects a bad page size", "GET", "/api/v1/local-lens/listings", ["pageSize=500"], traveler.AccessToken, null, 400);
         await a.CallAt("local lens hides a draft listing", "GET", "/api/v1/local-lens/listings/{listingId}", [seededListing], traveler.AccessToken, null, 404);
+        await a.CallAt("local lens hides the image of a draft listing", "GET", "/api/v1/local-lens/listings/{listingId}/media/{mediaId}", [seededListing, seededMedia], traveler.AccessToken, null, 404);
+        await a.CallAt("local lens filters by place", "GET", "/api/v1/local-lens/listings", ["attractionId=" + Guid.NewGuid() + "&page=1&pageSize=20"], traveler.AccessToken, null, 200);
         await a.Call("service categories", "GET", "/api/v1/service-categories", newcomer.AccessToken, null, 200);
         await a.Call("account", "GET", root + "/account", newcomer.AccessToken, null, 200);
         await a.Call("profile before creation", "GET", root + "/me", newcomer.AccessToken, null, 404);
@@ -648,6 +676,14 @@ internal static class Scenarios
             Multipart(("documentType", "BUSINESS_REGISTRATION"), ("expectedVersion", null)), 503);
         var media = await a.CallAt("listing media", "GET", root + "/listings/{listingId}/media", [seededListing], e, null, 200);
         a.Assert(media.Body.Contains(seededMedia.ToString(), StringComparison.OrdinalIgnoreCase), "seeded media listed");
+        // Ownership is checked before storage: another provider gets 404, the owner gets 503 (no file reader here).
+        await a.CallAt("media content of another provider's listing", "GET", root + "/listings/{listingId}/media/{mediaId}/content",
+            [seededListing, seededMedia], newcomer.AccessToken, null, 404);
+        await a.CallAt("media content (no storage)", "GET", root + "/listings/{listingId}/media/{mediaId}/content",
+            [seededListing, seededMedia], e, null, 503);
+        var places = await a.CallAt("places for listings", "GET", root + "/places", ["search=a"], e, null, 200);
+        a.Assert(places.Body.TrimStart().StartsWith('['), "places returns a list");
+        await a.CallAt("places rejects a long search", "GET", root + "/places", ["search=" + new string('x', 101)], e, null, 400);
         await a.CallAt("upload media (no storage)", "POST", root + "/listings/{listingId}/media", [seededListing], e,
             Multipart(("expectedVersion", null)), 503);
         var seededVersion = await c.Seed.QueryAsync(db => db.Set<ProviderListing>().Where(l => l.ListingId == seededListing)

@@ -21,7 +21,8 @@ public static class TripPlanningRuntimeGuard
         "20261122143826_HelpMeFoundation",
         "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
-        "20261202163511_MessagesAllowTripShare"
+        "20261202163511_MessagesAllowTripShare",
+        "20261202170130_ProviderListingsLinkAttraction"
     ];
 
     private static readonly string[] ForbiddenDatabases =
