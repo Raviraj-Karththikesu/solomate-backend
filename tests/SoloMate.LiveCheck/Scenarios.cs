@@ -198,6 +198,13 @@ internal static class Scenarios
         var mine = await a.Call("my assignments", "GET", "/api/v1/assignments/mine", helper.AccessToken, null, 200);
         a.Assert(mine.Body.Contains(assignmentId.ToString()), "helper finds the accepted assignment");
         var assignment = await a.CallAt("assignment detail", "GET", "/api/v1/assignments/{assignmentId}", [assignmentId], helper.AccessToken, null, 200);
+        // Navigation destination: the assigned helper only, while assigned or on the way.
+        var destination = await a.CallAt("destination (helper, assigned)", "GET", "/api/v1/assignments/{assignmentId}/destination", [assignmentId], helper.AccessToken, null, 200);
+        a.Assert(Math.Abs(destination.Root.GetProperty("latitude").GetDouble() - Lat) < 1e-6 &&
+                 Math.Abs(destination.Root.GetProperty("longitude").GetDouble() - Lon) < 1e-6,
+            "helper gets the traveler's exact point to navigate to");
+        await a.CallAt("destination by the requester refused", "GET", "/api/v1/assignments/{assignmentId}/destination", [assignmentId], requester.AccessToken, null, 404);
+        await a.CallAt("destination by a stranger refused", "GET", "/api/v1/assignments/{assignmentId}/destination", [assignmentId], second.AccessToken, null, 404);
         var onTheWay = await a.CallAt("assignment ON_THE_WAY", "PATCH", "/api/v1/assignments/{assignmentId}/status", [assignmentId], helper.AccessToken,
             new { status = "ON_THE_WAY", expectedVersion = assignment.Str("version"), idempotencyKey = c.Key("otw") }, 200);
         // Live tracking: the helper publishes while on the way; the requester follows; nobody else can.
@@ -224,6 +231,7 @@ internal static class Scenarios
                  (!stopped.Root.TryGetProperty("latitude", out var stoppedLat) || stoppedLat.ValueKind == System.Text.Json.JsonValueKind.Null),
             "after ARRIVED sharing has stopped and no position is disclosed");
         await a.CallAt("tracking publish after ARRIVED rejected", "PUT", "/api/v1/assignments/{assignmentId}/tracking", [assignmentId], helper.AccessToken, fix, 409);
+        await a.CallAt("destination after ARRIVED withheld", "GET", "/api/v1/assignments/{assignmentId}/destination", [assignmentId], helper.AccessToken, null, 409);
         detail = await a.CallAt("request detail (arrived)", "GET", "/api/v1/help-requests/{requestId}", [requestId], requester.AccessToken, null, 200);
         await a.CallAt("complete request", "POST", "/api/v1/help-requests/{requestId}/complete", [requestId], requester.AccessToken,
             new { expectedVersion = detail.Str("version"), idempotencyKey = c.Key("complete") }, 200);
