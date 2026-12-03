@@ -46,11 +46,14 @@ public sealed class ProviderListingMutationRepository
                 // same Serializable transaction.
                 await RequireActiveCategoryAsync(
                     context, categoryId, token);
+                await RequireActiveAttractionAsync(
+                    context, request.AttractionId, token);
                 var listing = new ProviderListing
                 {
                     ListingId = Guid.NewGuid(),
                     ProviderId = profile.ProviderId,
                     CategoryId = categoryId,
+                    AttractionId = request.AttractionId,
                     ListingType = request.ListingType,
                     Title = request.Title,
                     Description = request.Description,
@@ -95,18 +98,27 @@ public sealed class ProviderListingMutationRepository
                         listing.RowVersion);
                 var patch = ProviderPatchRules.MergeListing(
                     ToEffectiveListing(listing), request);
+                var attractionChanged =
+                    request.HasAttractionId &&
+                    request.AttractionId != listing.AttractionId;
+
                 // Eligibility applies to changes and no-ops.
                 ProviderListingMutationPolicy
                     .RequireUpdateAllowed(
                         profile.Status,
                         listing.Status,
-                        patch.HasChanges);
+                        patch.HasChanges || attractionChanged);
 
                 // Validate the effective category even when
                 // the request does not change CategoryId.
                 await RequireActiveCategoryAsync(
                     context, patch.Value.CategoryId, token);
-                if (!patch.HasChanges)
+                if (attractionChanged)
+                {
+                    await RequireActiveAttractionAsync(
+                        context, request.AttractionId, token);
+                }
+                if (!patch.HasChanges && !attractionChanged)
                 {
                     return await ProjectAsync(
                         context, authenticatedUserId,
@@ -116,6 +128,10 @@ public sealed class ProviderListingMutationRepository
                     .Property(item => item.RowVersion)
                     .OriginalValue = expectedVersion;
                 listing.CategoryId = patch.Value.CategoryId;
+                if (attractionChanged)
+                {
+                    listing.AttractionId = request.AttractionId;
+                }
                 listing.Title = patch.Value.Title;
                 listing.Description = patch.Value.Description;
                 listing.LocationLabel = patch.Value.LocationLabel;
@@ -245,6 +261,37 @@ public sealed class ProviderListingMutationRepository
                 "The selected service category is unavailable.");
         }
     }
+    /// <summary>
+    /// A listing may point at one catalogue place (or none). The place must
+    /// exist and be active: providers cannot attach content to a hidden or
+    /// unknown place.
+    /// </summary>
+    private static async Task RequireActiveAttractionAsync(
+        AppDbContext context,
+        Guid? attractionId,
+        CancellationToken cancellationToken)
+    {
+        if (attractionId is null)
+        {
+            return;
+        }
+
+        var active = attractionId != Guid.Empty &&
+            await context.Attractions
+                .AsNoTracking()
+                .AnyAsync(
+                    attraction =>
+                        attraction.AttractionId == attractionId &&
+                        attraction.IsActive,
+                    cancellationToken);
+        if (!active)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.InvalidInput,
+                "The selected place is unavailable.");
+        }
+    }
+
     private static EffectiveProviderListing ToEffectiveListing(
         ProviderListing listing)
     {

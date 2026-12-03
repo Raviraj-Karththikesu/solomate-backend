@@ -34,6 +34,7 @@ public sealed class LocalLensController : ControllerBase
     public async Task<ActionResult<LocalLensPageDto>> Listings(
         [FromQuery] string? category,
         [FromQuery] string? search,
+        [FromQuery] Guid? attractionId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -46,7 +47,45 @@ public sealed class LocalLensController : ControllerBase
         }
 
         return Ok(await _repository.SearchPublishedAsync(
-            category, search, page, pageSize, cancellationToken));
+            category, search, page, pageSize, cancellationToken, attractionId));
+    }
+
+    /// <summary>
+    /// An image of a published listing. Only visible listings' images are served, only
+    /// through this authenticated route; the storage key never leaves the server.
+    /// </summary>
+    [HttpGet("listings/{listingId:guid}/media/{mediaId:guid}")]
+    public async Task<IActionResult> Media(
+        Guid listingId,
+        Guid mediaId,
+        [FromServices] IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        // Visibility first: a hidden listing's image is 404 whatever the storage state.
+        var media = await _repository.GetPublishedMediaAsync(
+            listingId, mediaId, cancellationToken);
+        if (media is null)
+        {
+            return NotFound();
+        }
+
+        var reader = services.GetService<
+            Solo_Mate_backend.Services.ServiceProviders.IProviderFileReader>();
+        if (reader is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var stream = await reader.OpenReadAsync(media.Value.StorageKey, cancellationToken);
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "private, max-age=300";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        return File(stream, media.Value.MediaType);
     }
 
     [HttpGet("listings/{listingId:guid}")]

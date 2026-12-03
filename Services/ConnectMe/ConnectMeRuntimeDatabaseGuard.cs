@@ -23,7 +23,8 @@ public static class ConnectMeRuntimeDatabaseGuard
         "20261122143826_HelpMeFoundation",
         "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
-        "20261202163511_MessagesAllowTripShare"
+        "20261202163511_MessagesAllowTripShare",
+        "20261202170130_ProviderListingsLinkAttraction"
     ];
 
     public static async Task VerifyAsync(

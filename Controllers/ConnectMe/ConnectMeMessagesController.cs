@@ -20,6 +20,61 @@ public sealed class ConnectMeMessagesController(
     private Guid Actor =>
         ConnectMeApiAttribute.GetActor(User);
 
+    /// <summary>
+    /// Uploads one photo or PDF for a conversation. The returned attachment id goes into
+    /// POST messages (kind Image or Pdf). Only the uploader can attach it, only in that
+    /// conversation, and only once.
+    /// </summary>
+    [HttpPost("attachments")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(15 * 1024 * 1024)]
+    public async Task<IActionResult> UploadAttachment(
+        [FromForm] ChatAttachmentUploadForm form,
+        [FromServices] IChatAttachmentService attachments,
+        CancellationToken ct)
+    {
+        if (form.File is null || form.ConnectionId is null || string.IsNullOrWhiteSpace(form.Kind))
+        {
+            return Problem(statusCode: 400, title: "A conversation, a kind and a file are required.");
+        }
+
+        try
+        {
+            await using var stream = form.File.OpenReadStream();
+            var result = await attachments.UploadAsync(
+                Actor, form.ConnectionId.Value, form.Kind,
+                new Solo_Mate_backend.Interfaces.Services.ServiceProviders.ProviderUpload(
+                    form.File.FileName, form.File.ContentType, form.File.Length, stream),
+                ct);
+
+            return StatusCode(StatusCodes.Status201Created, result);
+        }
+        catch (ChatAttachmentException error)
+        {
+            return Problem(statusCode: error.Status, title: error.Message);
+        }
+    }
+
+    /// <summary>Reads an attachment back; only the two participants of its conversation.</summary>
+    [HttpGet("attachments/{attachmentId:guid}")]
+    public async Task<IActionResult> DownloadAttachment(
+        Guid attachmentId,
+        [FromServices] IChatAttachmentService attachments,
+        CancellationToken ct)
+    {
+        try
+        {
+            var content = await attachments.OpenAsync(Actor, attachmentId, ct);
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+            return File(content.Content, content.MimeType);
+        }
+        catch (ChatAttachmentException error)
+        {
+            return Problem(statusCode: error.Status, title: error.Message);
+        }
+    }
+
     [HttpGet("inbox")]
     public Task<ChatInboxPageDto> Inbox(
         [FromQuery] ChatInboxRequestDto request,
@@ -155,4 +210,13 @@ public sealed class ConnectMeMessagesController(
         CancellationToken ct) =>
         service.GetChangesAsync(
             Actor, connectionId, request, ct);
+}
+public sealed class ChatAttachmentUploadForm
+{
+    public Guid? ConnectionId { get; init; }
+
+    /// <summary>Image or Pdf.</summary>
+    public string? Kind { get; init; }
+
+    public IFormFile? File { get; init; }
 }

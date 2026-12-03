@@ -10,7 +10,7 @@ internal sealed class DevelopmentAdministrationControllers : IApplicationFeature
     {
         Type[] controllers = [typeof(AdminDashboardController), typeof(AdminUsersController),
             typeof(AdminReportsController), typeof(AdminAuditController), typeof(AdminProvidersController),
-            typeof(AdminListingsController)];
+            typeof(AdminListingsController), typeof(AdminPlacesController)];
 
         foreach (var controller in controllers)
         {
