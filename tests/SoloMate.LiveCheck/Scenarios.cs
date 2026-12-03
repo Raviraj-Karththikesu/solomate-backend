@@ -477,6 +477,13 @@ internal static class Scenarios
             new { targetConnectionId = connectionThird, clientMessageId = Guid.NewGuid() }, 200);
         await a.CallAt("delete for me", "POST", root + "/chat/messages/{messageId}/delete-for-me", [messageId], t,
             new { operationId = Guid.NewGuid() }, 200, 204);
+        // Attachment uploads are not configured on this host, so a valid upload fails closed with 503;
+        // a missing file is rejected first, and an unknown attachment reads as 404 (no existence leak).
+        await a.Call("upload attachment without a file", "POST", root + "/chat/attachments", t,
+            new MultipartFormDataContent { { new StringContent(connection.ToString()), "connectionId" }, { new StringContent("Image"), "kind" } }, 400);
+        await a.Call("upload attachment (uploads not enabled)", "POST", root + "/chat/attachments", t,
+            Multipart(("connectionId", connection.ToString()), ("kind", "Image")), 503);
+        await a.CallAt("unknown attachment", "GET", root + "/chat/attachments/{attachmentId}", [Guid.NewGuid()], buddy.AccessToken, null, 404);
         await a.Call("inbox", "GET", root + "/chat/inbox", t, null, 200);
         await a.CallAt("change feed", "GET", root + "/chat/connections/{connectionId}/changes", [connection], t, null, 200);
         var pinned = await a.CallAt("pin conversation", "PATCH", root + "/chat/connections/{connectionId}/preferences", [connection], t,
@@ -669,6 +676,14 @@ internal static class Scenarios
             Multipart(("documentType", "BUSINESS_REGISTRATION"), ("expectedVersion", null)), 503);
         var media = await a.CallAt("listing media", "GET", root + "/listings/{listingId}/media", [seededListing], e, null, 200);
         a.Assert(media.Body.Contains(seededMedia.ToString(), StringComparison.OrdinalIgnoreCase), "seeded media listed");
+        // Ownership is checked before storage: another provider gets 404, the owner gets 503 (no file reader here).
+        await a.CallAt("media content of another provider's listing", "GET", root + "/listings/{listingId}/media/{mediaId}/content",
+            [seededListing, seededMedia], newcomer.AccessToken, null, 404);
+        await a.CallAt("media content (no storage)", "GET", root + "/listings/{listingId}/media/{mediaId}/content",
+            [seededListing, seededMedia], e, null, 503);
+        var places = await a.CallAt("places for listings", "GET", root + "/places", ["search=a"], e, null, 200);
+        a.Assert(places.Body.TrimStart().StartsWith('['), "places returns a list");
+        await a.CallAt("places rejects a long search", "GET", root + "/places", ["search=" + new string('x', 101)], e, null, 400);
         await a.CallAt("upload media (no storage)", "POST", root + "/listings/{listingId}/media", [seededListing], e,
             Multipart(("expectedVersion", null)), 503);
         var seededVersion = await c.Seed.QueryAsync(db => db.Set<ProviderListing>().Where(l => l.ListingId == seededListing)
