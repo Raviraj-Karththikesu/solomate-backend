@@ -92,7 +92,7 @@ public static class TripPlanningRuntimeGuard
 
         if (!context.Database.GetMigrations().OrderBy(x => x, StringComparer.Ordinal)
                 .SequenceEqual(ExpectedMigrations, StringComparer.Ordinal))
-            throw new InvalidOperationException("Source migration chain differs from SQL Release 08.");
+            throw new InvalidOperationException("Source migration chain differs from the approved Google References release.");
 
         // Open only after checking the configured server and catalog.
         await context.Database.OpenConnectionAsync(cancellationToken);
@@ -125,7 +125,7 @@ public static class TripPlanningRuntimeGuard
             var applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken);
             if (!applied.OrderBy(x => x, StringComparer.Ordinal)
                     .SequenceEqual(ExpectedMigrations, StringComparer.Ordinal))
-                throw new InvalidOperationException("Database migration history differs from SQL Release 08.");
+                throw new InvalidOperationException("Database migration history differs from the approved Google References release.");
         }
         finally
         {

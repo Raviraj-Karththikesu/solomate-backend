@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using Solo_Mate_backend.Interfaces.Services;
 
 namespace Solo_Mate_backend.DTOs.TripPlanning;
 
@@ -12,6 +13,10 @@ public sealed class AttractionDto
     public string Name { get; init; } = string.Empty;
 
     public string? Description { get; init; }
+    public string? GooglePlaceId { get; init; }
+    public string? Address { get; init; }
+    public PlacePhoto? Photo { get; init; }
+    public IReadOnlyList<PlaceAttribution> Attributions { get; init; } = Array.Empty<PlaceAttribution>();
 
     public string? Category { get; init; }
 

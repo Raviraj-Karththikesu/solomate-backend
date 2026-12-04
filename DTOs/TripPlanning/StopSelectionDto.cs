@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -8,6 +8,11 @@ public sealed class StopSelectionDto : IValidatableObject
 {
     [Required]
     public Guid? AttractionId { get; init; }
+
+    // Present only for live Google draft stops. AttractionId is a preview
+    // correlation identifier in this case, not a stored catalogue identifier.
+    [StringLength(512)]
+    public string? GooglePlaceId { get; init; }
 
     [Required]
     [Range(1, int.MaxValue, ErrorMessage = "VisitMinutes must be positive.")]

@@ -1,10 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Solo_Mate_backend.Helpers;
+using Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
 
@@ -41,19 +42,21 @@ public sealed class TripWriteSchedulingService
     private readonly SchedulingOptions _options;
 
     private readonly TripWritePolicy _policy;
+    private readonly IPlaceDetailsProvider? _places;
 
     public TripWriteSchedulingService(
         IAttractionRepository attractionRepository,
         IPublicRouteLocationRepository locationRepository,
         IRoutingService routingService,
         SchedulingOptions options,
-        TripWritePolicy policy)
+        TripWritePolicy policy, IPlaceDetailsProvider? places = null)
     {
         _attractionRepository = attractionRepository;
         _locationRepository = locationRepository;
         _routingService = routingService;
         _options = options;
         _policy = policy;
+        _places = places;
     }
 
     // Retain the existing schedule-only contract for existing callers.
@@ -106,11 +109,12 @@ public sealed class TripWriteSchedulingService
                 cancellationToken
                     .ThrowIfCancellationRequested();
 
-                var attraction =
-                    await _attractionRepository
-                        .GetByIdAsync(
-                            stop.AttractionId,
-                            cancellationToken);
+                var attraction = stop.GooglePlaceId is string googleId
+                    ? await GoogleTripPlaceResolver.ResolveAsync(_places, plan.DistrictId, stop.AttractionId, googleId, cancellationToken)
+                    : await _attractionRepository.GetByIdAsync(stop.AttractionId, cancellationToken);
+                if ((stop.GooglePlaceId is not null || attraction?.GooglePlaceId is not null) &&
+                    _routingService is not GoogleRoutesService)
+                    throw new ValidationException("Google places require Google road routing.");
 
                 if (attraction is null ||
                     attraction.AttractionId !=

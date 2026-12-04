@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace Solo_Mate_backend.Services.TripPlanning;
@@ -12,7 +12,8 @@ public sealed record TripWriteStop(
     Guid AttractionId,
     int SortOrder,
     int VisitMinutes,
-    string? Notes);
+    string? Notes,
+    string? GooglePlaceId = null);
 
 public sealed record TripWriteDay(
     int DayNumber,

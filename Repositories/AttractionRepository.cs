@@ -1,8 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.TripPlanning;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Models;
+using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
 
 namespace Solo_Mate_backend.Repositories;
 
@@ -11,9 +13,12 @@ public sealed class AttractionRepository
 {
     private readonly AppDbContext _context;
 
-    public AttractionRepository(AppDbContext context)
+    private readonly IPlaceDetailsProvider? _places;
+
+    public AttractionRepository(AppDbContext context, IPlaceDetailsProvider? places = null)
     {
         _context = context;
+        _places = places;
     }
 
     public async Task<IReadOnlyList<AttractionDto>>
@@ -71,7 +76,7 @@ public sealed class AttractionRepository
         Guid attractionId,
         CancellationToken cancellationToken = default)
     {
-        var attraction = await _context.Attractions
+        var attraction = await _context.Attractions.IgnoreQueryFilters()
             .AsNoTracking()
             .FirstOrDefaultAsync(a =>
                 a.AttractionId == attractionId &&
@@ -85,6 +90,9 @@ public sealed class AttractionRepository
         {
             return null;
         }
+
+        if (attraction.GooglePlaceId is string placeId)
+            return await GoogleTripPlaceResolver.ResolveAsync(_places, attraction.DistrictId, attraction.AttractionId, placeId, cancellationToken);
 
         var results = await MapAttractionsAsync(
             new[] { attraction },
@@ -161,7 +169,7 @@ public sealed class AttractionRepository
 
                 Latitude = (double)a.Latitude,
 
-                Longitude = (double)a.Longitude,
+                Longitude = (double?)a.Longitude,
 
                 DefaultVisitMinutes =
                     a.DefaultVisitMinutes,

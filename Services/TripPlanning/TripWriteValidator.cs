@@ -1,6 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Solo_Mate_backend.DTOs.TripPlanning;
 using Solo_Mate_backend.Helpers;
+using Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
 using Solo_Mate_backend.Interfaces.Repositories;
 
 namespace Solo_Mate_backend.Services.TripPlanning;
@@ -92,7 +93,16 @@ public sealed class TripWriteValidator
         Guid districtId =
             request.DistrictId.GetValueOrDefault();
 
+        foreach (var stop in request.Stops!)
+        {
+            if (stop!.GooglePlaceId is not null &&
+                (!GoogleDraftReference.IsValidPlaceId(stop.GooglePlaceId) ||
+                 GoogleDraftReference.Create(districtId, stop.GooglePlaceId) != stop.AttractionId))
+                errors.Add("Invalid Google place reference. Select the place again.");
+        }
+        ThrowIfInvalid(errors);
         var attractionIds = request.Stops!
+            .Where(stop => stop!.GooglePlaceId is null)
             .Select(stop =>
                 stop!.AttractionId.GetValueOrDefault())
             .Distinct()

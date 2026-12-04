@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
@@ -12,6 +12,7 @@ using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Models;
 using Solo_Mate_backend.Services.TripPlanning;
+using Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
 
 namespace Solo_Mate_backend.Repositories;
 
@@ -236,9 +237,8 @@ public sealed class TripWriteRepository
             // Revalidate catalogue references inside
             // the database transaction.
 
-            await ValidateCatalogueAsync(
-                plan,
-                cancellationToken);
+            await ValidateCatalogueAsync(plan, cancellationToken);
+            await RegisterGoogleReferencesAsync(plan, cancellationToken);
 
             // Update the parent trip record.
 
@@ -353,9 +353,10 @@ public sealed class TripWriteRepository
     // This prevents Serializable range/read-to-write lock conversion deadlocks while
     // preserving the original caller RowVersion and all existing authorization checks.
     // The lock is scoped to the existing transaction and released on commit/rollback.
-    private async Task AcquireTravelerWriteLockAsync(
-        Guid travelerUserId,
-        CancellationToken cancellationToken)
+    private Task AcquireTravelerWriteLockAsync(Guid travelerUserId, CancellationToken cancellationToken) =>
+        AcquireWriteLockAsync("SoloMate.TripPlanning.TravelerWrite:" + travelerUserId.ToString("N"), cancellationToken);
+
+    private async Task AcquireWriteLockAsync(string lockResource, CancellationToken cancellationToken)
     {
         var current = _context.Database.CurrentTransaction
             ?? throw new InvalidOperationException("Trip write transaction is missing.");
@@ -377,7 +378,7 @@ public sealed class TripWriteRepository
         var resource = command.CreateParameter();
         resource.ParameterName = "@resource";
         resource.DbType = DbType.String;
-        resource.Value = "SoloMate.TripPlanning.TravelerWrite:" + travelerUserId.ToString("N");
+        resource.Value = lockResource;
         command.Parameters.Add(resource);
 
         var result = await command.ExecuteScalarAsync(cancellationToken);
@@ -484,6 +485,27 @@ public sealed class TripWriteRepository
         }
     }
 
+    private async Task RegisterGoogleReferencesAsync(TripWritePlan plan, CancellationToken cancellationToken)
+    {
+        var references = plan.Days.SelectMany(d => d.Stops).Where(s => s.GooglePlaceId is not null).OrderBy(s => s.AttractionId).ToArray();
+        foreach (var stop in references)
+        {
+            var placeId = stop.GooglePlaceId!;
+            if (!GoogleDraftReference.IsValidPlaceId(placeId) || GoogleDraftReference.Create(plan.DistrictId, placeId) != stop.AttractionId)
+                throw new ValidationException("Invalid Google place reference.");
+            await AcquireWriteLockAsync("SoloMate.TripPlanning.GoogleReference:" + stop.AttractionId.ToString("N"), cancellationToken);
+            var existing = await _context.Attractions.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(a => a.AttractionId == stop.AttractionId, cancellationToken);
+            if (existing is not null)
+            {
+                if (!existing.IsActive || existing.DistrictId != plan.DistrictId || !string.Equals(existing.GooglePlaceId, placeId, StringComparison.Ordinal))
+                    throw new ValidationException("Google reference conflicts with an existing place.");
+                continue;
+            }
+            // A reference-only identity, never an imported catalogue attraction.
+            _context.Attractions.Add(new Attraction { AttractionId = stop.AttractionId, DistrictId = plan.DistrictId, GooglePlaceId = placeId, Name = "Google Maps place reference", Latitude = null, Longitude = null, IsActive = true });
+        }
+    }
+
     private async Task ValidateCatalogueAsync(
         TripWritePlan plan,
         CancellationToken cancellationToken)
@@ -504,12 +526,13 @@ public sealed class TripWriteRepository
 
         var attractionIds = plan.Days
             .SelectMany(d => d.Stops)
+            .Where(s => s.GooglePlaceId is null)
             .Select(s => s.AttractionId)
             .Distinct()
             .ToArray();
 
-        int validAttractions =
-            await _context.Attractions
+        int validAttractions = attractionIds.Length == 0 ? 0 :
+            await _context.Attractions.IgnoreQueryFilters()
                 .AsNoTracking()
                 .CountAsync(a =>
                     attractionIds.Contains(

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -77,7 +77,7 @@ public sealed class TripWritePlanFactory
                         stop.AttractionId.GetValueOrDefault(),
                         stop.SortOrder.GetValueOrDefault(),
                         stop.VisitMinutes.GetValueOrDefault(),
-                        stop.Notes))
+                        stop.Notes, stop.GooglePlaceId))
                 .ToArray();
 
             days.Add(

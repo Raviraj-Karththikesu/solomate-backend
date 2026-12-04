@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Solo_Mate_backend.DTOs.TripPlanning;
 
@@ -12,7 +12,10 @@ public sealed class TripStopDto
 
     public Guid AttractionId { get; init; }
 
-    public string AttractionName { get; init; } = string.Empty;
+    public string AttractionName { get; set; } = string.Empty;
+
+    public string? GooglePlaceId { get; init; }
+    public AttractionDto? Attraction { get; set; }
 
     public int SortOrder { get; init; }
 
