@@ -31,6 +31,11 @@ function Open-Window($title, $script) {
     Start-Process powershell -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded | Out-Null
 }
 
+function Test-Port($port) {
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.Connect('localhost', $port); return $true } catch { return $false } finally { $client.Dispose() }
+}
+
 function Wait-Url($url, $minutes, $name) {
     $deadline = (Get-Date).AddMinutes($minutes)
     Write-Host "Waiting for $name ($url)..." -NoNewline
@@ -87,7 +92,7 @@ if ($Setup -or -not $exists) {
 
 # ---------------------------------------------------------------------------
 Step 'Starting the backend API (window: SoloMate backend)'
-if (Get-Process Solo_Mate-backend -ErrorAction SilentlyContinue) {
+if ((Get-Process Solo_Mate-backend -ErrorAction SilentlyContinue) -or (Test-Port 7120)) {
     Write-Host 'A backend is already running - using it.' -ForegroundColor Yellow
 } else {
     $backendScript = Join-Path $here 'start-backend.ps1'
@@ -97,13 +102,21 @@ $backendUp = Wait-Url 'https://localhost:7120/api/health' 4 'backend'
 
 if (-not $SkipAdmin) {
     Step 'Starting the admin / provider web (window: SoloMate admin web)'
-    Open-Window 'SoloMate admin web' "Set-Location '$angular'; if (-not (Test-Path node_modules)) { npm install }; npm start"
+    if (Test-Port 4200) {
+        Write-Host 'Something is already running on port 4200 - using it.' -ForegroundColor Yellow
+    } else {
+        Open-Window 'SoloMate admin web' "Set-Location '$angular'; if (-not (Test-Path node_modules)) { npm install }; npm start"
+    }
 }
 
 if (-not $SkipApp) {
     Step 'Starting the Flutter app (window: SoloMate app) - the first build takes a few minutes'
-    $appScript = Join-Path $here 'start-flutter-web.ps1'
-    Open-Window 'SoloMate app' "& '$appScript'"
+    if (Test-Port 8080) {
+        Write-Host 'Something is already running on port 8080 - using it.' -ForegroundColor Yellow
+    } else {
+        $appScript = Join-Path $here 'start-flutter-web.ps1'
+        Open-Window 'SoloMate app' "& '$appScript'"
+    }
 }
 
 if ($backendUp) { Start-Process 'http://localhost:8025' }   # Mailpit inbox (email codes)
