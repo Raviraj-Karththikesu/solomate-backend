@@ -45,6 +45,9 @@ if (-not $row) { throw "Could not reach database $db on $server. Did you run loc
 $parts = $row.Split('|')
 $serverName = $parts[0].Trim(); $dbGuid = $parts[1].Trim()
 
+# New migrations from "git pull" are applied here, so nobody has to remember a separate step.
+& (Join-Path $PSScriptRoot 'update-database.ps1') -Database $db -Server $server
+
 $blocklist = Join-Path $env:TEMP 'solomate-local-blocklist.txt'
 Set-Content -Path $blocklist -Encoding utf8 -Value @('passwordpassword1', '123456789012345', 'solomatesolomate')
 

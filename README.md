@@ -33,7 +33,7 @@ Do not put passwords or production connection strings in tracked configuration. 
 $env:ConnectionStrings__SoloMate = "your-connection-string"
 ```
 
-The project lead owns the database schema, shared relationships, `AppDbContext`, and migrations. Team members must not create or apply migrations or recreate the database.
+The project lead owns the database schema, shared relationships, `AppDbContext`, and migrations. Team members must not create, edit or remove migrations or recreate the shared database; the local-dev scripts apply the committed migrations to each member's own local database automatically.
 
 ## Restore, Build, and Run
 

@@ -52,7 +52,8 @@ few minutes). Close those windows to stop.
 
 Password for every demo account: `Demo@12345`.
 
-After `git pull` brings a new migration: run `start-all.ps1 -Setup` once. Only want some parts?
+After `git pull` just start again: new migrations are applied to your database automatically
+(the backend window prints "Database ... is up to date" or applies them first). Only want some parts?
 `-SkipAdmin` (no Angular) or `-SkipApp` (no Flutter).
 
 Sections 3a–4 below are what `start-all.ps1` does for you, step by step, if you prefer separate windows.
@@ -166,9 +167,10 @@ Restart the matching script after adding a key.
 | `start-all.ps1` | Setup if needed, then backend + admin web + Flutter app in their own windows |
 | `setup.ps1` | One-time: tools check, HTTPS cert, dotnet-ef, database + migrations, seed |
 | `seed-demo.sql` | Demo catalogue + demo accounts (local only, idempotent) |
-| `start-backend.ps1` | Starts the API with every module on; `-Database <name>` and `-Email Gmail` options |
+| `start-backend.ps1` | Applies any new migrations, then starts the API with every module on; `-Database <name>` and `-Email Gmail` options |
+| `update-database.ps1` | Applies committed migrations your database does not have yet (run by start-backend; no-op when up to date) |
 | `start-flutter-web.ps1` | Flutter in the browser on :8080 |
 | `start-flutter-android.ps1` | Flutter on an Android phone/emulator |
 
-Rules (see `AGENTS.md`): only the project lead creates migrations; setup.ps1 only applies the
+Rules (see `AGENTS.md`): only the project lead creates migrations; the scripts only apply the
 committed ones to **your own local** database. Never commit keys, passwords or `.solomate` files.

@@ -7,8 +7,8 @@
 # 3. Opens the browser pages when each one is ready.
 # Close a window (or press Ctrl+C in it) to stop that part.
 #
-# Options: -SkipAdmin (no Angular), -SkipApp (no Flutter), -Setup (run setup.ps1 again,
-# e.g. after a teammate pushed a new migration), -Database <name> (default SoloMate_Local).
+# Options: -SkipAdmin (no Angular), -SkipApp (no Flutter), -Setup (run setup.ps1 again, e.g. to
+# reload the demo data; new migrations are applied automatically), -Database <name> (default SoloMate_Local).
 param(
     [string]$Database = 'SoloMate_Local',
     [switch]$SkipAdmin,
@@ -87,7 +87,7 @@ if ($Setup -or -not $exists) {
     & (Join-Path $here 'setup.ps1') -Database $Database
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'setup.ps1 failed - fix the error above and run start-all again.' }
 } else {
-    Write-Host "Database $Database found (run with -Setup after pulling new migrations)."
+    Write-Host "Database $Database found (the backend window applies any new migrations before it starts)."
 }
 
 # ---------------------------------------------------------------------------
