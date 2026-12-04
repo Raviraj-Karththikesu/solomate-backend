@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Interfaces.Repositories;
 
@@ -43,7 +43,7 @@ public sealed class TripWriteCatalogueRepository
         if (requestedAttractions.Length > 0)
         {
             validAttractions =
-                await _context.Attractions
+                await _context.Attractions.IgnoreQueryFilters()
                     .AsNoTracking()
                     .Where(a =>
                         requestedAttractions.Contains(

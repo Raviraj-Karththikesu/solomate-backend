@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.TripPlanning;
@@ -12,9 +12,12 @@ public sealed class TripRepository : ITripRepository
 {
     private readonly AppDbContext _context;
 
-    public TripRepository(AppDbContext context)
+    private readonly IAttractionRepository? _attractions;
+
+    public TripRepository(AppDbContext context, IAttractionRepository? attractions = null)
     {
         _context = context;
+        _attractions = attractions;
     }
 
     public async Task<IReadOnlyList<UpcomingTripSummaryDto>> GetUpcomingTripsAsync(
@@ -231,7 +234,7 @@ public sealed class TripRepository : ITripRepository
         var stops = await (
             from stop in _context.TripStops.AsNoTracking()
 
-            join attraction in _context.Attractions
+            join attraction in _context.Attractions.IgnoreQueryFilters()
                 .AsNoTracking()
 
             on stop.AttractionId equals
@@ -267,6 +270,7 @@ public sealed class TripRepository : ITripRepository
                 AttractionId = stop.AttractionId,
 
                 AttractionName = attraction.Name,
+                GooglePlaceId = attraction.GooglePlaceId,
 
                 SortOrder = stop.SortOrder,
 
@@ -393,9 +397,26 @@ public sealed class TripRepository : ITripRepository
             RowVersion = trip.RowVersion
         };
 
-        await transaction.CommitAsync(
-            cancellationToken);
-
+        await transaction.CommitAsync(cancellationToken);
+        // Hydrate external content after releasing database locks. A provider outage
+        // must not make a saved trip disappear or undo a committed write.
+        foreach (var stop in stops.Where(s => s.GooglePlaceId is not null))
+        {
+            if (_attractions is null) continue;
+            try
+            {
+                var place = await _attractions.GetByIdAsync(stop.AttractionId, cancellationToken);
+                if (place is not null)
+                {
+                    stop.Attraction = place;
+                    stop.AttractionName = place.Name;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Keep the stable reference and saved schedule; retry on next read.
+            }
+        }
         return result;
     }
 

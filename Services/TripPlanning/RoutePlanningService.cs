@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
@@ -8,6 +8,7 @@ using Solo_Mate_backend.DTOs.TripPlanning;
 using Solo_Mate_backend.Helpers;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Services.TripPlanning.GoogleMaps;
 
 namespace Solo_Mate_backend.Services.TripPlanning;
 
@@ -23,14 +24,18 @@ public sealed class RoutePlanningService
     private readonly IRoutingService
         _routingService;
 
+    private readonly IPlaceDetailsProvider? _places;
+
     public RoutePlanningService(
         IAttractionRepository attractionRepository,
         IPublicRouteLocationRepository locationRepository,
-        IRoutingService routingService)
+        IRoutingService routingService,
+        IPlaceDetailsProvider? places = null)
     {
         _attractionRepository = attractionRepository;
         _locationRepository = locationRepository;
         _routingService = routingService;
+        _places = places;
     }
 
     public async Task<RouteEstimateResponse>
@@ -72,10 +77,39 @@ public sealed class RoutePlanningService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var attraction =
-                await _attractionRepository.GetByIdAsync(
-                    selection!.AttractionId!.Value,
-                    cancellationToken);
+            AttractionDto? attraction;
+            if (!string.IsNullOrWhiteSpace(selection!.GooglePlaceId))
+            {
+                var placeId = selection.GooglePlaceId!;
+                if (_places is null || _routingService is not GoogleRoutesService)
+                    throw new ValidationException("Live Google places require Google Places and Google Routes.");
+                if (!GoogleDraftReference.IsValidPlaceId(placeId) ||
+                    selection.AttractionId != GoogleDraftReference.Create(request.DistrictId!.Value, placeId))
+                    throw new ValidationException("Invalid Google draft reference. Search for the place again.");
+                // Re-resolve provider coordinates on the server. Never trust the
+                // client coordinates or write Google content to the catalogue.
+                var place = await _places.GetPlaceAsync(placeId, cancellationToken);
+                if (place.Status != "Available" || place.PlaceId != placeId ||
+                    string.IsNullOrWhiteSpace(place.DisplayName) ||
+                    !place.Latitude.HasValue || !place.Longitude.HasValue)
+                    throw new ValidationException("A live Google place could not be resolved. Search for it again.");
+                attraction = new AttractionDto
+                {
+                    AttractionId = selection.AttractionId!.Value,
+                    DistrictId = request.DistrictId.Value,
+                    Name = place.DisplayName!,
+                    Latitude = place.Latitude,
+                    Longitude = place.Longitude
+                };
+            }
+            else
+            {
+                attraction = await _attractionRepository.GetByIdAsync(
+                    selection.AttractionId!.Value, cancellationToken);
+            }
+
+            if (attraction?.GooglePlaceId is not null && _routingService is not GoogleRoutesService)
+                throw new ValidationException("Google places require Google road routing.");
 
             if (attraction is null ||
                 attraction.AttractionId !=

@@ -22,7 +22,8 @@ public static class TripPlanningRuntimeGuard
         "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
         "20261202163511_MessagesAllowTripShare",
-        "20261202170130_ProviderListingsLinkAttraction"
+        "20261202170130_ProviderListingsLinkAttraction",
+        "20261203220000_TripPlanningGoogleReferences"
     ];
 
     private static readonly string[] ForbiddenDatabases =
@@ -91,7 +92,7 @@ public static class TripPlanningRuntimeGuard
 
         if (!context.Database.GetMigrations().OrderBy(x => x, StringComparer.Ordinal)
                 .SequenceEqual(ExpectedMigrations, StringComparer.Ordinal))
-            throw new InvalidOperationException("Source migration chain differs from SQL Release 08.");
+            throw new InvalidOperationException("Source migration chain differs from the approved Google References release.");
 
         // Open only after checking the configured server and catalog.
         await context.Database.OpenConnectionAsync(cancellationToken);
@@ -124,7 +125,7 @@ public static class TripPlanningRuntimeGuard
             var applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken);
             if (!applied.OrderBy(x => x, StringComparer.Ordinal)
                     .SequenceEqual(ExpectedMigrations, StringComparer.Ordinal))
-                throw new InvalidOperationException("Database migration history differs from SQL Release 08.");
+                throw new InvalidOperationException("Database migration history differs from the approved Google References release.");
         }
         finally
         {

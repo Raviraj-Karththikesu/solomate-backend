@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Solo_Mate_backend.DTOs.TripPlanning;
 
@@ -6,6 +6,9 @@ public sealed class TripSaveStopDto : IValidatableObject
 {
     [Required]
     public Guid? AttractionId { get; init; }
+
+    [StringLength(512)]
+    public string? GooglePlaceId { get; init; }
 
     [Required]
     [Range(1, int.MaxValue)]

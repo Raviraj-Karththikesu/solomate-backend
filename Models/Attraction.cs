@@ -8,11 +8,14 @@ public class Attraction
 
     public string Name { get; set; } = string.Empty;
 
+    // External reference records contain no Google-sourced catalogue content.
+    public string? GooglePlaceId { get; set; }
+
     public string? Description { get; set; }
 
-    public decimal Latitude { get; set; }
+    public decimal? Latitude { get; set; }
 
-    public decimal Longitude { get; set; }
+    public decimal? Longitude { get; set; }
 
     public int? DefaultVisitMinutes { get; set; }
 

@@ -10,6 +10,8 @@ public class AttractionConfiguration : IEntityTypeConfiguration<Attraction>
     {
         entity.ToTable("Attractions", table =>
         {
+            table.HasCheckConstraint("CK_Attractions_ReferenceCoordinates",
+                "([GooglePlaceId] IS NULL AND [Latitude] IS NOT NULL AND [Longitude] IS NOT NULL) OR ([GooglePlaceId] IS NOT NULL AND [Latitude] IS NULL AND [Longitude] IS NULL)");
             table.HasCheckConstraint(
                 "CK_Attractions_Latitude_Range",
                 "[Latitude] >= -90 AND [Latitude] <= 90");
@@ -22,6 +24,12 @@ public class AttractionConfiguration : IEntityTypeConfiguration<Attraction>
         });
 
         entity.HasKey(attraction => attraction.AttractionId);
+        entity.Property(a => a.GooglePlaceId).HasMaxLength(512).IsUnicode(false)
+            .UseCollation("Latin1_General_100_BIN2");
+        entity.HasIndex(a => new { a.DistrictId, a.GooglePlaceId }).IsUnique()
+            .HasFilter("[GooglePlaceId] IS NOT NULL");
+        // Keep reference-only rows out of shared curated catalogue, providers and favourites.
+        entity.HasQueryFilter(a => a.GooglePlaceId == null);
 
         entity.Property(attraction => attraction.Name)
             .IsRequired()

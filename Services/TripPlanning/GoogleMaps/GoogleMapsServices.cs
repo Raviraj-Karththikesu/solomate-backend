@@ -175,7 +175,7 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
     : IPlaceDetailsProvider
 {
     public const string ProviderName = "GooglePlaces";
-    private const string DetailsMask = "id,displayName,formattedAddress,location,googleMapsUri";
+    private const string DetailsMask = "id,displayName,formattedAddress,location,googleMapsUri,attributions,photos";
     private const string SearchMask = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
 
     public async Task<PlaceDetailsResult> GetPlaceAsync(string placeId, CancellationToken cancellationToken = default)
@@ -195,8 +195,16 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         }
     }
 
-    public async Task<PlaceSearchResult> SearchTextAsync(string textQuery, double? biasLatitude, double? biasLongitude,
-        double? biasRadiusMeters, CancellationToken cancellationToken = default)
+    public Task<PlaceSearchResult> SearchTextAsync(string textQuery, double? biasLatitude, double? biasLongitude,
+        double? biasRadiusMeters, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(textQuery, biasLatitude, biasLongitude, biasRadiusMeters, null, false, cancellationToken);
+
+    public Task<PlaceSearchResult> SearchPageAsync(string textQuery, double latitude, double longitude,
+        double radiusMeters, string? pageToken, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(textQuery, latitude, longitude, radiusMeters, pageToken, true, cancellationToken);
+
+    private async Task<PlaceSearchResult> SearchCoreAsync(string textQuery, double? biasLatitude, double? biasLongitude,
+        double? biasRadiusMeters, string? pageToken, bool paged, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(textQuery) || textQuery.Length > 200)
             throw new ValidationException("Search text must contain 1 to 200 characters.");
@@ -208,9 +216,28 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         var body = new Dictionary<string, object>
         {
             ["textQuery"] = textQuery.Trim(), ["languageCode"] = options.LanguageCode, ["regionCode"] = options.RegionCode,
-            ["pageSize"] = 10
+            ["pageSize"] = paged ? 20 : 10
         };
-        if (hasBias)
+        if (!string.IsNullOrWhiteSpace(pageToken)) body["pageToken"] = pageToken;
+        // For paginated discovery the rectangle restricts the returned region; the
+        // controller then applies the exact circular distance limit. Sri Lanka is
+        // far from the poles and the antimeridian.
+        if (hasBias && paged)
+        {
+            var centerLat = biasLatitude!.Value;
+            var centerLng = biasLongitude!.Value;
+            var dy = biasRadiusMeters!.Value / 110000d;
+            var dx = dy / Math.Max(0.01d, Math.Cos(centerLat * Math.PI / 180d));
+            body["locationRestriction"] = new
+            {
+                rectangle = new
+                {
+                    low = new { latitude = Math.Max(-90d, centerLat - dy), longitude = Math.Max(-180d, centerLng - dx) },
+                    high = new { latitude = Math.Min(90d, centerLat + dy), longitude = Math.Min(180d, centerLng + dx) }
+                }
+            };
+        }
+        else if (hasBias)
             body["locationBias"] = new
             {
                 circle = new { center = new { latitude = biasLatitude, longitude = biasLongitude }, radius = biasRadiusMeters }
@@ -219,7 +246,7 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         {
             Content = JsonContent.Create(body)
         };
-        var (status, root, warning) = await SendAsync(request, SearchMask, cancellationToken);
+        var (status, root, warning) = await SendAsync(request, paged ? SearchMask + ",places.attributions,places.photos,nextPageToken" : SearchMask, cancellationToken);
         using (root)
         {
             if (root is null)
@@ -231,6 +258,7 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
             {
                 // An empty result is a real provider answer, not a failure.
                 Status = "Available", Source = ProviderName, Places = places, RetrievedAtUtc = clock.GetUtcNow(),
+                NextPageToken = paged && root.RootElement.TryGetProperty("nextPageToken", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null,
                 Warnings = places.Count == 0 ? new[] { "No matching places were found." } : Array.Empty<string>()
             };
         }
@@ -242,7 +270,7 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         using (request)
         {
             request.Headers.Add("X-Goog-Api-Key", options.ApiKey);
-            request.Headers.Add("X-Goog-FieldMask", fieldMask);
+            if (!string.IsNullOrEmpty(fieldMask)) request.Headers.Add("X-Goog-FieldMask", fieldMask);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(options.Timeout);
             try
@@ -281,8 +309,75 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
             FormattedAddress = place.TryGetProperty("formattedAddress", out var address) ? address.GetString() : null,
             Latitude = latitude, Longitude = longitude,
             GoogleMapsUri = place.TryGetProperty("googleMapsUri", out var uri) ? uri.GetString() : null,
+            Attributions = ReadAttributions(place),
+            Photo = ReadPhoto(place),
             RetrievedAtUtc = clock.GetUtcNow()
         };
+    }
+
+    private static PlacePhoto? ReadPhoto(JsonElement place)
+    {
+        if (!place.TryGetProperty("photos", out var photos) || photos.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var photo in photos.EnumerateArray())
+        {
+            if (photo.ValueKind != JsonValueKind.Object || !photo.TryGetProperty("name", out var name) ||
+                name.ValueKind != JsonValueKind.String || !ValidPhotoName(name.GetString())) continue;
+            var authors = new List<PlaceAttribution>();
+            if (photo.TryGetProperty("authorAttributions", out var entries) && entries.ValueKind == JsonValueKind.Array)
+                foreach (var entry in entries.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("displayName", out var display) ||
+                        display.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(display.GetString())) continue;
+                    var link = entry.TryGetProperty("uri", out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null;
+                    authors.Add(new PlaceAttribution(display.GetString()!, link));
+                }
+            return new PlacePhoto(name.GetString()!, authors);
+        }
+        return null;
+    }
+
+    private static bool ValidPhotoName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 4096) return false;
+        var parts = name.Split('/');
+        return parts.Length == 4 && parts[0] == "places" && parts[2] == "photos" &&
+            parts[1].Length > 0 && parts[3].Length > 0 &&
+            parts[1].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') &&
+            parts[3].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    }
+
+    public async Task<string?> GetPhotoUriAsync(string photoName, CancellationToken cancellationToken = default)
+    {
+        if (!ValidPhotoName(photoName)) throw new ValidationException("Invalid photo reference.");
+        // The API key stays in the server-side header. No storage of Google photo names or bytes.
+        var url = GoogleMapsOptions.PlacesBase + photoName + "/media?maxWidthPx=320&maxHeightPx=240&skipHttpRedirect=true";
+        var (_, root, _) = await SendAsync(new HttpRequestMessage(HttpMethod.Get, url), "", cancellationToken);
+        using (root)
+        {
+            if (root is null || !root.RootElement.TryGetProperty("photoUri", out var raw) || raw.ValueKind != JsonValueKind.String ||
+                !Uri.TryCreate(raw.GetString(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+                !string.IsNullOrEmpty(uri.UserInfo) ||
+                !(uri.Host.Equals("googleusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+                  uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+                  uri.Host.EndsWith(".ggpht.com", StringComparison.OrdinalIgnoreCase))) return null;
+            return uri.AbsoluteUri;
+        }
+    }
+
+    private static IReadOnlyList<PlaceAttribution> ReadAttributions(JsonElement place)
+    {
+        if (!place.TryGetProperty("attributions", out var entries) || entries.ValueKind != JsonValueKind.Array)
+            return Array.Empty<PlaceAttribution>();
+        var result = new List<PlaceAttribution>();
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("provider", out var provider) ||
+                provider.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(provider.GetString())) continue;
+            var link = entry.TryGetProperty("providerUri", out var uri) && uri.ValueKind == JsonValueKind.String ? uri.GetString() : null;
+            result.Add(new PlaceAttribution(provider.GetString()!, link));
+        }
+        return result;
     }
 
     private PlaceDetailsResult UnavailablePlace(string warning) => new()

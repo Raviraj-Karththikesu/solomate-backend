@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Solo_Mate_backend.DTOs.TripPlanning;
+using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
 using Solo_Mate_backend.Services.TripPlanning;
@@ -94,6 +95,34 @@ public sealed class TripStopsController : ControllerBase
             tripId,
             "Attractions reordered successfully.",
             cancellationToken);
+    }
+
+    public sealed class ProgressRequest
+    {
+        [Required] public string? Status { get; init; }
+        [Required, MinLength(8), MaxLength(8)] public byte[]? RowVersion { get; init; }
+    }
+
+    // PUT api/v1/trips/{tripId}/stops/{stopId}/progress
+    [HttpPut("{stopId:guid}/progress")]
+    public async Task<IActionResult> UpdateProgress(Guid tripId, Guid stopId,
+        [FromBody] ProgressRequest request, [FromServices] AppDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+        var userId = await _caller.ResolveTravelerUserIdAsync(User, cancellationToken);
+        if (userId is not Guid traveler || traveler == Guid.Empty) return Forbid();
+        if (!TripProgressWriter.IsAction(request.Status) || request.RowVersion is not { Length: 8 })
+            return BadRequest(new { message = "Invalid progress status or row version." });
+        var result = await TripProgressWriter.WriteAsync(db, traveler, tripId, stopId,
+            request.Status!, request.RowVersion, cancellationToken);
+        return result.StatusCode switch
+        {
+            200 => Ok(new { tripId, stopId, status = request.Status, rowVersion = result.RowVersion }),
+            404 => NotFound(),
+            409 => Conflict(new { message = "Trip progress changed or this stop cannot be updated. Reload the trip." }),
+            _ => BadRequest()
+        };
     }
 
     // COMMON HTTP RESPONSE HANDLING

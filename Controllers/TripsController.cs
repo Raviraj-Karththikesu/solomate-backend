@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using System.Threading.Tasks;
@@ -91,6 +91,7 @@ public sealed class TripsController : ControllerBase
     // GET: api/v1/trips/{tripId}
 
     [HttpGet("{tripId:guid}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<TripDetailsDto>>
         GetTripDetails(
             Guid tripId,
