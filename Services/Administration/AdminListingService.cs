@@ -30,4 +30,10 @@ public sealed class AdminListingService(IAdminListingRepository repository, IAdm
             throw new AdminRequestException(AdminFailure.InvalidInput);
         return await repository.ReviewAsync(actor, id, request, ct) ?? throw new NotFoundException("Listing not found.");
     }
+
+    public async Task<(string StorageKey, string MediaType)?> GetMediaAsync(ClaimsPrincipal principal, Guid id, Guid mediaId, CancellationToken ct)
+    {
+        var actor = await ActorAsync(principal, ct);
+        return await repository.GetMediaAsync(actor, id, mediaId, ct);
+    }
 }
