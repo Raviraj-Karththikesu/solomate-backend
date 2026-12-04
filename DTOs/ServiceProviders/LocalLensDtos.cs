@@ -19,6 +19,10 @@ public sealed class LocalLensListingDto
 
     public string? LocationLabel { get; init; }
 
+    public double? Latitude { get; init; }
+
+    public double? Longitude { get; init; }
+
     /// <summary>The catalogue place (Trip Planning attraction) this content belongs to, if any.</summary>
     public Guid? AttractionId { get; init; }
 

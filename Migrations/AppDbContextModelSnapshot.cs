@@ -309,6 +309,48 @@ namespace Solo_Mate_backend.Migrations
                     b.ToTable("AttractionInterests", (string)null);
                 });
 
+            modelBuilder.Entity("Solo_Mate_backend.Models.AttractionMedia", b =>
+                {
+                    b.Property<Guid>("MediaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AttractionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("MediaId");
+
+                    b.HasIndex("AttractionId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("AttractionMedia", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttractionMedia_MediaType_Nonblank", "[MediaType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_AttractionMedia_SortOrder", "[SortOrder] >= 0");
+
+                            t.HasCheckConstraint("CK_AttractionMedia_StorageKey_Nonblank", "[StorageKey] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+                        });
+                });
+
             modelBuilder.Entity("Solo_Mate_backend.Models.AuthAuditEvent", b =>
                 {
                     b.Property<Guid>("EventId")
@@ -2240,6 +2282,10 @@ namespace Solo_Mate_backend.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
                     b.Property<string>("ListingType")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2250,6 +2296,10 @@ namespace Solo_Mate_backend.Migrations
                     b.Property<string>("LocationLabel")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<decimal?>("PriceMax")
                         .HasPrecision(18, 2)
@@ -2302,6 +2352,8 @@ namespace Solo_Mate_backend.Migrations
                             t.HasCheckConstraint("CK_ProviderListings_CurrencyCode_Format", "[CurrencyCode] IS NULL OR (DATALENGTH([CurrencyCode]) = 3 AND [CurrencyCode] LIKE '[A-Z][A-Z][A-Z]')");
 
                             t.HasCheckConstraint("CK_ProviderListings_ListingType_Nonblank", "[ListingType] COLLATE Latin1_General_100_BIN2 LIKE (N'%[^' + NCHAR(9) + N'-' + NCHAR(13) + N' ' + NCHAR(133) + NCHAR(160) + NCHAR(5760) + NCHAR(8192) + N'-' + NCHAR(8202) + NCHAR(8232) + NCHAR(8233) + NCHAR(8239) + NCHAR(8287) + NCHAR(12288) + N']%')");
+
+                            t.HasCheckConstraint("CK_ProviderListings_MapPoint", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] >= -90 AND [Latitude] <= 90 AND [Longitude] >= -180 AND [Longitude] <= 180)");
 
                             t.HasCheckConstraint("CK_ProviderListings_PriceMax", "[PriceMax] IS NULL OR [PriceMax] >= 0");
 
@@ -3126,6 +3178,15 @@ namespace Solo_Mate_backend.Migrations
                     b.HasOne("Solo_Mate_backend.Models.Interest", null)
                         .WithMany()
                         .HasForeignKey("InterestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Solo_Mate_backend.Models.AttractionMedia", b =>
+                {
+                    b.HasOne("Solo_Mate_backend.Models.Attraction", null)
+                        .WithMany()
+                        .HasForeignKey("AttractionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

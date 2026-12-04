@@ -12,6 +12,11 @@ public class ProviderListingConfiguration
         entity.ToTable("ProviderListings", table =>
         {
             table.HasCheckConstraint(
+                "CK_ProviderListings_MapPoint",
+                "([Latitude] IS NULL AND [Longitude] IS NULL) OR " +
+                "([Latitude] >= -90 AND [Latitude] <= 90 AND [Longitude] >= -180 AND [Longitude] <= 180)");
+
+            table.HasCheckConstraint(
                 "CK_ProviderListings_Title_Nonblank",
                 ProfileTextChecks.Nonblank("Title"));
 
@@ -66,6 +71,12 @@ public class ProviderListingConfiguration
 
         entity.Property(x => x.LocationLabel)
             .HasMaxLength(200);
+
+        entity.Property(x => x.Latitude)
+            .HasPrecision(9, 6);
+
+        entity.Property(x => x.Longitude)
+            .HasPrecision(9, 6);
 
         entity.Property(x => x.PriceMin)
             .HasPrecision(18, 2);

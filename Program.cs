@@ -199,6 +199,15 @@ if (serviceProvidersEnabled)
     });
 }
 
+// Profile pictures and place photos (use the provider file storage when it is configured;
+// without it the photo endpoints answer 503).
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Repositories.IMediaRepository, Solo_Mate_backend.Repositories.MediaRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Services.IMediaService, Solo_Mate_backend.Services.Media.MediaService>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ListingLocationRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Services.IListingLocationService, Solo_Mate_backend.Services.ServiceProviders.ListingLocationService>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ProviderNotificationRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ProviderNotificationService>();
+
 // P-5: HelpMe. Development + centralized JWT only; requires approved categories/urgencies.
 if (builder.Configuration.GetValue<bool>("HelpMe:Enabled"))
 {

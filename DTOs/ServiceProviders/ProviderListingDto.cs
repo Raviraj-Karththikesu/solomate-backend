@@ -18,6 +18,10 @@ public sealed class ProviderListingDto
 
     public string? LocationLabel { get; init; }
 
+    public double? Latitude { get; init; }
+
+    public double? Longitude { get; init; }
+
     public decimal? PriceMin { get; init; }
 
     public decimal? PriceMax { get; init; }

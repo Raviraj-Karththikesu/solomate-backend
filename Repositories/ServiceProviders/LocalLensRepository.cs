@@ -37,6 +37,15 @@ public sealed class LocalLensRepository : ILocalLensRepository
             CategorySlug = category.Slug,
             BusinessName = provider.BusinessName,
             LocationLabel = listing.LocationLabel,
+            // The provider's own map pin, otherwise the linked catalogue place.
+            Latitude = (double?)(listing.Latitude ?? _context.Attractions
+                .Where(a => a.AttractionId == listing.AttractionId)
+                .Select(a => (decimal?)a.Latitude)
+                .FirstOrDefault()),
+            Longitude = (double?)(listing.Longitude ?? _context.Attractions
+                .Where(a => a.AttractionId == listing.AttractionId)
+                .Select(a => (decimal?)a.Longitude)
+                .FirstOrDefault()),
             AttractionId = listing.AttractionId,
             ImageMediaId = _context.ListingMedia
                 .Where(media => media.ListingId == listing.ListingId

@@ -56,6 +56,8 @@ public sealed class ProviderListingRepository
             Title = listing.Title,
             Description = listing.Description,
             LocationLabel = listing.LocationLabel,
+            Latitude = listing.Latitude,
+            Longitude = listing.Longitude,
             PriceMin = listing.PriceMin,
             PriceMax = listing.PriceMax,
             CurrencyCode = listing.CurrencyCode,
@@ -203,6 +205,8 @@ public sealed class ProviderListingRepository
             Title = row.Title,
             Description = row.Description,
             LocationLabel = row.LocationLabel,
+            Latitude = (double?)row.Latitude,
+            Longitude = (double?)row.Longitude,
             PriceMin = row.PriceMin,
             PriceMax = row.PriceMax,
             CurrencyCode = row.CurrencyCode,
@@ -235,6 +239,10 @@ public sealed class ProviderListingRepository
         public string? Description { get; init; }
 
         public string? LocationLabel { get; init; }
+
+        public decimal? Latitude { get; init; }
+
+        public decimal? Longitude { get; init; }
 
         public decimal? PriceMin { get; init; }
 
