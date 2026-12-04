@@ -8,6 +8,11 @@ public sealed class ProviderPlaceDto
     public string Name { get; init; } = string.Empty;
 
     public string DistrictName { get; init; } = string.Empty;
+
+    /// <summary>Where the place is, so the map can start there before a pin is dropped.</summary>
+    public double Latitude { get; init; }
+
+    public double Longitude { get; init; }
 }
 
 public sealed class ListingMediaDto

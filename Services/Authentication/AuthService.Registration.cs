@@ -85,7 +85,9 @@ public sealed partial class AuthService
 
                         PasswordHash = passwordHash,
 
-                        Role = UserRole.Traveler,
+                        Role = request.AccountType == "ServiceProvider"
+                            ? UserRole.ServiceProvider
+                            : UserRole.Traveler,
 
                         IsEmailVerified = false,
 

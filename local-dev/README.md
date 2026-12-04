@@ -29,7 +29,36 @@ git clone -b develop https://github.com/Raviraj-Karththikesu/solomate-angular.gi
 
 Already cloned? `git checkout develop; git pull` in each repo.
 
-## 3. One-time setup (about 2 minutes)
+## 3. Start everything — ONE step
+
+Double-click **`solomate-backend\local-dev\START-SOLOMATE.cmd`**, or run:
+
+```powershell
+cd solomate-backend
+powershell -ExecutionPolicy Bypass -File local-dev\start-all.ps1
+```
+
+The first time, it runs the setup below (about 2 minutes, click **Yes** when Windows asks to
+trust the certificate). Then it opens three windows: **backend**, **admin web** and **Flutter
+app**. It also opens the browser pages when each one is ready (the first Flutter build takes a
+few minutes). Close those windows to stop.
+
+| What | URL | Sign in as |
+|---|---|---|
+| Traveler app (Flutter) | http://localhost:8080 | `traveler@solomate.test` |
+| Admin web | http://localhost:4200/admin/login | `admin@solomate.test` |
+| Provider web | http://localhost:4200/service-provider/login | `provider@solomate.test`, or click **Create a service provider account** |
+| Email codes (Mailpit) | http://localhost:8025 | — |
+
+Password for every demo account: `Demo@12345`.
+
+After `git pull` just start again: new migrations are applied to your database automatically
+(the backend window prints "Database ... is up to date" or applies them first). Only want some parts?
+`-SkipAdmin` (no Angular) or `-SkipApp` (no Flutter).
+
+Sections 3a–4 below are what `start-all.ps1` does for you, step by step, if you prefer separate windows.
+
+## 3a. One-time setup (about 2 minutes)
 
 ```powershell
 cd solomate-backend
@@ -85,6 +114,11 @@ npm start
 
 Open http://localhost:4200 and sign in as `admin@solomate.test` or `provider@solomate.test`.
 
+**New service provider:** on http://localhost:4200/service-provider/login click **Create a
+service provider account**, then enter the 6-digit code from Mailpit (http://localhost:8025).
+You land on the provider dashboard. Fill in the business profile and submit it, then sign in as
+admin to approve it.
+
 ## 7. Android phone (optional)
 
 Phone: Developer options → USB debugging on, connect by USB, accept the prompt. Then:
@@ -129,11 +163,14 @@ Restart the matching script after adding a key.
 
 | File | What it does |
 |---|---|
+| `START-SOLOMATE.cmd` | Double-click launcher for `start-all.ps1` |
+| `start-all.ps1` | Setup if needed, then backend + admin web + Flutter app in their own windows |
 | `setup.ps1` | One-time: tools check, HTTPS cert, dotnet-ef, database + migrations, seed |
 | `seed-demo.sql` | Demo catalogue + demo accounts (local only, idempotent) |
-| `start-backend.ps1` | Starts the API with every module on; `-Database <name>` and `-Email Gmail` options |
+| `start-backend.ps1` | Applies any new migrations, then starts the API with every module on; `-Database <name>` and `-Email Gmail` options |
+| `update-database.ps1` | Applies committed migrations your database does not have yet (run by start-backend; no-op when up to date) |
 | `start-flutter-web.ps1` | Flutter in the browser on :8080 |
 | `start-flutter-android.ps1` | Flutter on an Android phone/emulator |
 
-Rules (see `AGENTS.md`): only the project lead creates migrations; setup.ps1 only applies the
+Rules (see `AGENTS.md`): only the project lead creates migrations; the scripts only apply the
 committed ones to **your own local** database. Never commit keys, passwords or `.solomate` files.

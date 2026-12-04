@@ -23,4 +23,12 @@ public sealed class RegisterRequestDto
     [Compare(nameof(Password),
         ErrorMessage = "Passwords do not match.")]
     public string ConfirmPassword { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Optional. "Traveler" (default, mobile app) or "ServiceProvider" (web
+    /// portal). Administrator accounts can never be self-registered.
+    /// </summary>
+    [RegularExpression("^(Traveler|ServiceProvider)$",
+        ErrorMessage = "Account type must be Traveler or ServiceProvider.")]
+    public string? AccountType { get; init; }
 }

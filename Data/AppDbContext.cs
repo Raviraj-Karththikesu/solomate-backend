@@ -94,6 +94,8 @@ public class AppDbContext : DbContext
 
     public DbSet<ListingMedia> ListingMedia => Set<ListingMedia>();
 
+    public DbSet<AttractionMedia> AttractionMedia => Set<AttractionMedia>();
+
     public DbSet<ProviderDocument> ProviderDocuments => Set<ProviderDocument>();
 
     public DbSet<ProviderReviewDecision> ProviderReviewDecisions => Set<ProviderReviewDecision>();
@@ -170,6 +172,7 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new ServiceCategoryConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderListingConfiguration());
         modelBuilder.ApplyConfiguration(new ListingMediaConfiguration());
+        modelBuilder.ApplyConfiguration(new AttractionMediaConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new ProviderReviewDecisionConfiguration());
         modelBuilder.ApplyConfiguration(new ListingReviewDecisionConfiguration());

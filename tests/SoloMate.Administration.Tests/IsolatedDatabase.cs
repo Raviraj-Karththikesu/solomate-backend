@@ -42,8 +42,8 @@ internal static class IsolatedDatabase
         using var counts = await inventory.ExecuteReaderAsync();
         await counts.ReadAsync();
         var schema = (counts.GetInt32(0), counts.GetInt32(1), counts.GetInt32(2), counts.GetInt32(3));
-        Program.Check(schema == (55, 96, 222, 135), $"model-created SQL schema inventory {schema}");
-        Program.Check(db.Database.GetMigrations().Count() == 11, "eleven migrations in the application assembly");
+        Program.Check(schema == (56, 97, 226, 136), $"model-created SQL schema inventory {schema}");
+        Program.Check(db.Database.GetMigrations().Count() == 12, "twelve migrations in the application assembly");
         return builder.ConnectionString;
     }
 }

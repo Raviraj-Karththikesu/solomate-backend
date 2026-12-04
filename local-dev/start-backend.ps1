@@ -45,6 +45,9 @@ if (-not $row) { throw "Could not reach database $db on $server. Did you run loc
 $parts = $row.Split('|')
 $serverName = $parts[0].Trim(); $dbGuid = $parts[1].Trim()
 
+# New migrations from "git pull" are applied here, so nobody has to remember a separate step.
+& (Join-Path $PSScriptRoot 'update-database.ps1') -Database $db -Server $server
+
 $blocklist = Join-Path $env:TEMP 'solomate-local-blocklist.txt'
 Set-Content -Path $blocklist -Encoding utf8 -Value @('passwordpassword1', '123456789012345', 'solomatesolomate')
 
@@ -153,6 +156,8 @@ $env:ServiceProviders__ApprovedDatabase__DatabaseGuid = $dbGuid
 $env:ServiceProviders__Uploads__MaxMediaBytes = '5242880'
 $env:ServiceProviders__Uploads__MaxDocumentBytes = '10485760'
 $env:ServiceProviders__Uploads__MediaContentTypes__0 = 'image/png'
+$env:ServiceProviders__Uploads__MediaContentTypes__1 = 'image/jpeg'
+$env:ServiceProviders__Uploads__MediaContentTypes__2 = 'image/webp'
 $env:ServiceProviders__Uploads__DocumentContentTypes__0 = 'application/pdf'
 $env:ServiceProviders__Uploads__DocumentContentTypes__1 = 'image/png'
 $env:ServiceProviders__Uploads__DocumentTypes__0 = 'BUSINESS_REGISTRATION'

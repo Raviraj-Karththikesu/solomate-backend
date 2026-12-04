@@ -25,7 +25,20 @@ public sealed record AdminListingDto(
     string CategoryName,
     string Status,
     DateTimeOffset UpdatedAt,
-    byte[] Version);
+    byte[] Version,
+    // What the reviewer needs to judge the listing (all optional for older rows).
+    string? ListingType = null,
+    string? Description = null,
+    string? LocationLabel = null,
+    string? AttractionName = null,
+    decimal? PriceMin = null,
+    decimal? PriceMax = null,
+    string? CurrencyCode = null,
+    // The provider's map pin, otherwise the linked place's coordinates.
+    double? Latitude = null,
+    double? Longitude = null,
+    // First image; served by GET api/v1/admin/listings/{id}/media/{mediaId}.
+    Guid? ImageMediaId = null);
 
 /// <summary>Approve (publishes), reject or send a pending listing back for changes.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

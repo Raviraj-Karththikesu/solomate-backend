@@ -12,10 +12,15 @@ public sealed class HomeDashboardService
     private readonly IHomeUpcomingTripsSource
         _upcomingTripsSource;
 
+    private readonly Interfaces.Repositories.IMediaRepository? _media;
+
     public HomeDashboardService(
         IProfileService profileService,
-        IHomeUpcomingTripsSource upcomingTripsSource)
+        IHomeUpcomingTripsSource upcomingTripsSource,
+        Interfaces.Repositories.IMediaRepository? media = null)
     {
+        _media = media;
+
         ArgumentNullException.ThrowIfNull(
             profileService);
 
@@ -63,6 +68,12 @@ public sealed class HomeDashboardService
                     ownerUserId,
                     cancellationToken);
 
+        string? photoKey = null;
+        if (_media is not null)
+        {
+            (_, photoKey) = await _media.GetProfilePhotoKeyAsync(ownerUserId, cancellationToken);
+        }
+
         return new HomeDashboardResponse
         {
             Traveler = new HomeTravelerResponse
@@ -71,8 +82,10 @@ public sealed class HomeDashboardService
 
                 FullName = identity.FullName,
 
-                // Protected media delivery is deferred.
-                PhotoUrl = null
+                // Served by the protected profile photo endpoint.
+                PhotoUrl = photoKey is null
+                    ? null
+                    : Media.MediaService.ProfilePhotoUrl(identity.UserId, photoKey)
             },
 
             // Preserve null and empty-list semantics.
