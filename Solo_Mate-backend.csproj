@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Solo_Mate_backend</RootNamespace>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+    <UserSecretsId>86ad9472-c68a-41f1-8d0c-9862316db250</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

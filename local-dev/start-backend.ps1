@@ -13,12 +13,22 @@
 #                         Get-Credential -Message 'Gmail address + App Password' | Export-Clixml "$env:USERPROFILE\.solomate\gmail-smtp.xml"
 # Google Maps routing (optional): put a key in %USERPROFILE%\.solomate\google-maps-key.txt. Without it,
 # route estimates say "unavailable" and everything else works.
+#
+# Visual Studio (F5): run once with -SaveForVisualStudio. It saves these same settings as .NET
+# user-secrets (%APPDATA%\Microsoft\UserSecrets, outside git) and the JWT key as a Windows user
+# environment variable, then exits. Restart Visual Studio, pick the "https" profile, press F5.
+# Directory.Build.targets keeps the LocalDB identity current before every Visual Studio build.
+# Run it again after a git pull with new migrations, or when keys change.
 param(
     [string]$Database = 'SoloMate_Local',
-    [ValidateSet('', 'Gmail', 'Resend', 'Mailpit')][string]$Email = ''
+    [ValidateSet('', 'Gmail', 'Resend', 'Mailpit')][string]$Email = '',
+    [switch]$SaveForVisualStudio
 )
 
 $ErrorActionPreference = 'Stop'
+# Settings this script adds to the environment are found by comparing with this snapshot.
+$envBefore = @{}
+Get-ChildItem env: | ForEach-Object { $envBefore[$_.Name] = $_.Value }
 $repo = Split-Path $PSScriptRoot -Parent
 $db = $Database
 $server = '(localdb)\MSSQLLocalDB'
@@ -182,4 +192,28 @@ $env:Notifications__Worker__BatchSize = '50'
 
 Write-Host "Database: $db   API: https://localhost:7120/swagger"
 Set-Location $repo
+
+if ($SaveForVisualStudio) {
+    $project = Join-Path $repo 'Solo_Mate-backend.csproj'
+    $match = Select-String -Path $project -Pattern '<UserSecretsId>([^<]+)</UserSecretsId>' | Select-Object -First 1
+    if (-not $match) { throw "No UserSecretsId in $project." }
+    # Every "Section__Key" variable set above, as "Section:Key" (the user-secrets form).
+    $settings = [ordered]@{}
+    Get-ChildItem env: | Where-Object { $_.Name -like '*__*' -and $envBefore[$_.Name] -ne $_.Value } |
+        Sort-Object Name | ForEach-Object { $settings[($_.Name -replace '__', ':')] = $_.Value }
+    # The backend accepts the JWT signing key only from an environment variable (JwtSettings.cs).
+    $settings.Remove('Jwt:SigningKey')
+    [Environment]::SetEnvironmentVariable('Jwt__SigningKey', $env:Jwt__SigningKey, 'User')
+    $secretsDir = Join-Path $env:APPDATA "Microsoft\UserSecrets\$($match.Matches[0].Groups[1].Value)"
+    New-Item -ItemType Directory -Force $secretsDir | Out-Null
+    $file = Join-Path $secretsDir 'secrets.json'
+    [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 2), (New-Object Text.UTF8Encoding $false))
+    Write-Host ''
+    Write-Host "Saved $($settings.Count) settings for Visual Studio ($file)" -ForegroundColor Green
+    Write-Host 'and the JWT key as the Windows user environment variable Jwt__SigningKey.'
+    Write-Host 'Close and reopen Visual Studio once, open Solo_Mate-backend.slnx, pick "https", press F5.'
+    if ($Email -eq 'Mailpit') { Write-Host 'Emails go to Mailpit: keep it running (http://localhost:8025).' }
+    return
+}
+
 dotnet run --project Solo_Mate-backend.csproj --launch-profile https

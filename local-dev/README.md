@@ -1,7 +1,9 @@
 # Run SoloMate on your own PC (Windows)
 
-Everything you need is in this folder. You do **not** need any password, API key or file from the
-project lead: the database, demo data and demo accounts are created on your PC by `setup.ps1`.
+Everything you need is in this folder: the database, demo data and demo accounts are created on
+your PC by `setup.ps1`. The only thing you get from the project lead is the **team password**
+(privately, never in git). It unlocks the shared keys for real verification emails (Gmail) and Google
+Maps — see section 2a. Without it everything still runs (Mailpit inbox, OpenStreetMap).
 
 ## 1. Install once
 
@@ -28,6 +30,31 @@ git clone -b develop https://github.com/Raviraj-Karththikesu/solomate-angular.gi
 ```
 
 Already cloned? `git checkout develop; git pull` in each repo.
+
+## 2a. Team keys — real emails and Google Maps (team password)
+
+`local-dev\secrets.enc` holds the team's Gmail App Password, Resend key and Google Maps keys,
+**encrypted** (AES-256, unreadable without the team password). `setup.ps1` asks for the password
+once (press Enter to skip). To do it yourself, or after the lead updates the keys:
+
+```powershell
+cd solomate-backend
+powershell -ExecutionPolicy Bypass -File local-dev\unlock-secrets.ps1
+```
+
+It writes the keys to `%USERPROFILE%\.solomate\` (outside git), where every start script reads them:
+
+| With the team password | Without it |
+|---|---|
+| Verification / reset codes are emailed to the **real inbox** through Gmail | Codes appear in Mailpit, http://localhost:8025 |
+| Google Maps in the web app and route estimates in Trip Planning | OpenStreetMap, routes "unavailable" |
+
+Your own key files already in `.solomate` are kept (`-Force` replaces them). Android Google Maps only
+works on PCs whose debug SHA-1 is added to the Android key by the lead (section 8).
+
+**Project lead:** after changing a key in `%USERPROFILE%\.solomate`, run
+`local-dev\lock-secrets.ps1` and commit `local-dev\secrets.enc`. Share the team password
+(`%USERPROFILE%\.solomate\team-password.txt`) only privately, never in git, issues or pull requests.
 
 ## 3. Start everything — ONE step
 
@@ -85,6 +112,26 @@ powershell -ExecutionPolicy Bypass -File local-dev\start-flutter-web.ps1
 
 When window 2 says it is serving, open **http://localhost:8080**.
 
+## 4b. Backend in Visual Studio (F5, with breakpoints)
+
+Pressing F5 on a fresh clone starts the backend without its local settings (wrong database, most
+APIs missing). Save the settings once:
+
+```powershell
+cd solomate-backend
+powershell -ExecutionPolicy Bypass -File local-dev\start-backend.ps1 -SaveForVisualStudio
+```
+
+Then **close and reopen Visual Studio** (once), open `Solo_Mate-backend.slnx`, choose the **https**
+profile next to ▶ and press **F5**. Swagger shows every module (about 140 APIs).
+
+- Settings are stored as .NET user-secrets (`%APPDATA%\Microsoft\UserSecrets`, outside git) plus the
+  Windows user variable `Jwt__SigningKey`.
+- `Directory.Build.targets` refreshes the LocalDB identity before each Visual Studio build, because
+  LocalDB changes its server name when it restarts.
+- Run the command again after a `git pull` with new migrations (it applies them) or after unlocking
+  new keys. Use `-Email Mailpit` to send codes to Mailpit instead of Gmail.
+
 ## 5. Demo accounts (password for all: `Demo@12345`)
 
 | Email | Role | Use it for |
@@ -101,8 +148,9 @@ When window 2 says it is serving, open **http://localhost:8080**.
 These accounts exist only in your local database. Test two travelers at once (for Connect Me chat)
 by using a normal window and a private/incognito window.
 
-**Registering your own account:** the 6-digit verification code is not sent to a real inbox; it
-appears in Mailpit at **http://localhost:8025** (start-backend.ps1 starts Mailpit for you).
+**Registering your own account:** with the team keys unlocked (section 2a) the 6-digit code is
+emailed to the address you register with. Without them it appears in Mailpit at
+**http://localhost:8025** (start-backend.ps1 starts Mailpit for you).
 
 ## 6. Angular admin / provider web (optional)
 
@@ -133,9 +181,9 @@ the debug build trust your PC's development certificate. Do **not** use `10.0.2.
 
 ## 8. Google Maps (optional)
 
-Without keys everything works: maps show OpenStreetMap and route estimates say "unavailable".
-To turn Google Maps on, use **your own** Google Cloud keys and put each in a text file in
-`%USERPROFILE%\.solomate\` (outside git — never commit keys):
+The team keys (section 2a) turn Google Maps on. Without keys everything works: maps show
+OpenStreetMap and route estimates say "unavailable". You can also use **your own** Google Cloud keys:
+put each in a text file in `%USERPROFILE%\.solomate\` (outside git — never commit plain keys):
 
 | File | Google API | Restrict to |
 |---|---|---|
@@ -143,7 +191,9 @@ To turn Google Maps on, use **your own** Google Cloud keys and put each in a tex
 | `google-maps-client-key.txt` | Maps JavaScript API (Flutter web) | HTTP referrer `http://localhost:8080/*` |
 | `google-maps-android-key.txt` | Maps SDK for Android + Navigation SDK | Android app `com.solomate.solomate_flutter` + your debug SHA-1 (`cd solomate-flutter\android; .\gradlew signingReport`) |
 
-Restart the matching script after adding a key.
+Restart the matching script after adding a key. The Android key is restricted to known debug SHA-1
+fingerprints: send yours (`cd solomate-flutter\android; .\gradlew signingReport`, "SHA1" of the debug
+variant) to the lead so it can be added in Google Cloud; until then Android maps fall back to OpenStreetMap.
 
 ## Troubleshooting
 
@@ -171,6 +221,12 @@ Restart the matching script after adding a key.
 | `update-database.ps1` | Applies committed migrations your database does not have yet (run by start-backend; no-op when up to date) |
 | `start-flutter-web.ps1` | Flutter in the browser on :8080 |
 | `start-flutter-android.ps1` | Flutter on an Android phone/emulator |
+| `secrets.enc` | Team keys (Gmail, Resend, Google Maps), encrypted with the team password |
+| `unlock-secrets.ps1` | Decrypts `secrets.enc` into `%USERPROFILE%\.solomate` (asks for the team password) |
+| `lock-secrets.ps1` | Project lead: re-encrypts the keys into `secrets.enc` after a change |
+| `secrets-crypto.ps1` | Encryption helpers used by the two scripts above |
+| `refresh-vs-db-identity.ps1` | Keeps Visual Studio's saved LocalDB identity current (run by `Directory.Build.targets`) |
 
 Rules (see `AGENTS.md`): only the project lead creates migrations; the scripts only apply the
-committed ones to **your own local** database. Never commit keys, passwords or `.solomate` files.
+committed ones to **your own local** database. Never commit plain keys, passwords or `.solomate`
+files — only the encrypted `secrets.enc`.
