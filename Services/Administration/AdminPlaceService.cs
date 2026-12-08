@@ -20,8 +20,8 @@ public sealed class AdminPlaceDto
     public string DistrictName { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string? Description { get; init; }
-    public decimal Latitude { get; init; }
-    public decimal Longitude { get; init; }
+    public decimal? Latitude { get; init; }
+    public decimal? Longitude { get; init; }
     public int? DefaultVisitMinutes { get; init; }
     public string? HoursSource { get; init; }
     public bool IsActive { get; init; }
