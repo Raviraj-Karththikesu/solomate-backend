@@ -19,10 +19,11 @@ public static class DualStackConnector
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>Callback for <see cref="SocketsHttpHandler.ConnectCallback"/>.</summary>
-    public static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    public static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken, bool ipv4Only = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
+        var family = ipv4Only ? AddressFamily.InterNetwork : AddressFamily.Unspecified;
+        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, family, cancellationToken);
         return await ConnectToAnyAsync(addresses, context.DnsEndPoint.Port, AttemptTimeout, cancellationToken);
     }
 

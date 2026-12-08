@@ -179,9 +179,11 @@ $mapsKeyFile = Join-Path $dir 'google-maps-key.txt'
 if (Test-Path $mapsKeyFile) {
     $env:GoogleMaps__ApiKey = (Get-Content $mapsKeyFile -Raw).Trim()
     $env:GoogleMaps__Routes__Enabled = 'true'
-    Write-Host 'Google Maps routing: ON'
+    $env:GoogleMaps__Places__Enabled = 'true'
+    $env:GoogleMaps__IPv4Only = 'true'
+    Write-Host 'Google Maps routing and place discovery: ON'
 } else {
-    Write-Host 'Google Maps routing: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'
+    Write-Host 'Google Maps routing and place discovery: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'
 }
 $env:Notifications__ApiEnabled = 'true'
 $env:Notifications__Enabled = 'true'

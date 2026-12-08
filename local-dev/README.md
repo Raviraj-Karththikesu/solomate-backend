@@ -187,9 +187,11 @@ put each in a text file in `%USERPROFILE%\.solomate\` (outside git — never com
 
 | File | Google API | Restrict to |
 |---|---|---|
-| `google-maps-key.txt` | Routes API (backend) | API: Routes API |
+| `google-maps-key.txt` | Routes API and Places API (New) (backend) | Both APIs and the public IPv4 address of each backend host |
 | `google-maps-client-key.txt` | Maps JavaScript API (Flutter web) | HTTP referrer `http://localhost:8080/*` |
 | `google-maps-android-key.txt` | Maps SDK for Android + Navigation SDK | Android app `com.solomate.solomate_flutter` + your debug SHA-1 (`cd solomate-flutter\android; .\gradlew signingReport`) |
+
+For live places, allow the public IPv4 address of each teammate running the backend in Google Cloud. If that address changes, update the key restriction. In Trip Planner, choose a public town such as Jaffna and apply the filter to see Google results. For Visual Studio F5, rerun the local backend setup with `-SaveForVisualStudio` to refresh the settings.
 
 Restart the matching script after adding a key. The Android key is restricted to known debug SHA-1
 fingerprints: send yours (`cd solomate-flutter\android; .\gradlew signingReport`, "SHA1" of the debug

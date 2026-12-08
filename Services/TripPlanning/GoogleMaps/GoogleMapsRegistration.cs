@@ -33,10 +33,11 @@ public static class GoogleMapsRegistration
         services.AddSingleton(new GoogleMapsOptions(key.Trim(), TimeSpan.FromSeconds(seconds), language, region));
         services.TryAddSingleton(TimeProvider.System);
         // Dual-stack fallback: a dead IPv6 (or IPv4) path must not consume the request budget.
+        var ipv4Only = configuration.GetValue<bool>("GoogleMaps:IPv4Only");
         services.AddHttpClient(GoogleMapsOptions.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
-                ConnectCallback = DualStackConnector.ConnectAsync,
+                ConnectCallback = (context, token) => DualStackConnector.ConnectAsync(context, token, ipv4Only),
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             });
         if (routes) services.Replace(ServiceDescriptor.Scoped<IRoutingService, GoogleRoutesService>());
