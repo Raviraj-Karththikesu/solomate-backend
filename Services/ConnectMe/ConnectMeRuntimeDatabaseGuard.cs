@@ -25,6 +25,7 @@ public static class ConnectMeRuntimeDatabaseGuard
         "20261202022824_HelpAssignmentsAllowReassignment",
         "20261202163511_MessagesAllowTripShare",
         "20261202170130_ProviderListingsLinkAttraction",
+        "20261203220000_TripPlanningGoogleReferences",
         "20261204031852_PlacePhotosAndListingMapPoint"
     ];
 
