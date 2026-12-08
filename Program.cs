@@ -102,6 +102,20 @@ if (jwtEnabled)
     }
 }
 
+if (builder.Configuration.GetValue<bool>("PackChecker:Enabled"))
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+        throw new InvalidOperationException("Pack Checker requires Development and centralized JWT.");
+
+    builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+    builder.Services.AddScoped(_ => Solo_Mate_backend.PackChecker.Persistence.PackCheckerDbContext.Open(
+        builder.Configuration.GetConnectionString("SoloMate")!));
+    builder.Services.AddScoped<IPackCheckerRepository, PackCheckerRepository>();
+    builder.Services.AddScoped<IPackCheckerService, Solo_Mate_backend.Services.PackChecker.PackCheckerService>();
+    mvc.ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(
+        new Solo_Mate_backend.Controllers.PackCheckerFeatureProvider()));
+}
+
 // Trip Planning stays dormant unless explicitly enabled for an approved local test.
 if (tripPlanningEnabled)
 {
