@@ -44,11 +44,20 @@ $pem = [Convert]::ToBase64String([IO.File]::ReadAllBytes($certFile))
 $defines += "--dart-define=SOLOMATE_DEV_CERT_PEM_B64=$pem"
 Write-Host 'Backend certificate: trusted in this debug build'
 
+# adb from PATH, otherwise from the Android SDK (Android Studio does not add it to PATH).
+$adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+if (-not $adb) {
+    foreach ($sdk in @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA 'Android\Sdk'))) {
+        if ($sdk -and (Test-Path (Join-Path $sdk 'platform-tools\adb.exe'))) { $adb = Join-Path $sdk 'platform-tools\adb.exe'; break }
+    }
+}
+if (-not $adb) { throw 'adb not found. Install "Android SDK Platform-Tools" in Android Studio (SDK Manager).' }
+
 $adbArgs = @()
 if ($Device) { $adbArgs = @('-s', $Device) }
 if ($Api -match '^https://localhost:(\d+)') {
     $port = $Matches[1]
-    adb @adbArgs reverse "tcp:$port" "tcp:$port" | Out-Null
+    & $adb @adbArgs reverse "tcp:$port" "tcp:$port" | Out-Null
     Write-Host "adb reverse: phone localhost:$port -> this PC"
 }
 
