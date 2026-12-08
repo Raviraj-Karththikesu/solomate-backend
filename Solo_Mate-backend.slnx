@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="Solo_Mate-backend.csproj" />
+  <Project Path="Persistence/PackChecker/SoloMate.PackChecker.Persistence.csproj" />
+  <Project Path="tests/SoloMate.PackChecker.Tests/SoloMate.PackChecker.Tests.csproj" />
   <Project Path="tests/SoloMate.Jwt.ComponentTests/SoloMate.Jwt.ComponentTests.csproj" />
   <Project Path="tests/SoloMate.Jwt.SqlServerTests/SoloMate.Jwt.SqlServerTests.csproj" />
   <Project Path="tests/SoloMate.GoogleSignIn.SqlTests/SoloMate.GoogleSignIn.SqlTests.csproj" />
