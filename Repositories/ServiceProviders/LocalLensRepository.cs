@@ -66,7 +66,8 @@ public sealed class LocalLensRepository : ILocalLensRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken = default,
-        Guid? attractionId = null)
+        Guid? attractionId = null,
+        LocalLensNearPoint? near = null)
     {
         var query = Visible();
 
@@ -90,13 +91,46 @@ public sealed class LocalLensRepository : ILocalLensRepository
                 || x.BusinessName.Contains(term));
         }
 
+        IOrderedQueryable<LocalLensListingDto> ordered;
+        if (near is not null)
+        {
+            // Flat-earth distance in degrees, scaled for longitude: exact enough to filter
+            // and sort a radius of at most 50 km inside SQL. The km value is computed below.
+            var lat = near.Latitude;
+            var lng = near.Longitude;
+            var lngScale = Math.Cos(lat * Math.PI / 180);
+            var maxDegrees = near.RadiusKm / KmPerDegree;
+            var maxSquared = maxDegrees * maxDegrees;
+
+            query = query.Where(x => x.Latitude != null && x.Longitude != null
+                && x.Latitude >= lat - maxDegrees && x.Latitude <= lat + maxDegrees
+                && (x.Latitude - lat) * (x.Latitude - lat)
+                   + (x.Longitude - lng) * lngScale * (x.Longitude - lng) * lngScale <= maxSquared);
+            ordered = query.OrderBy(x => (x.Latitude - lat) * (x.Latitude - lat)
+                                         + (x.Longitude - lng) * lngScale * (x.Longitude - lng) * lngScale);
+        }
+        else
+        {
+            ordered = query.OrderByDescending(x => x.UpdatedAt);
+        }
+
         var total = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderByDescending(x => x.UpdatedAt)
+        var items = await ordered
             .ThenBy(x => x.ListingId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
+
+        if (near is not null)
+        {
+            foreach (var item in items)
+            {
+                item.DistanceKm = Math.Round(
+                    DistanceKm(near.Latitude, near.Longitude, item.Latitude!.Value, item.Longitude!.Value), 2);
+            }
+        }
+
+        await FillMediaIdsAsync(items, cancellationToken);
 
         return new LocalLensPageDto
         {
@@ -123,8 +157,49 @@ public sealed class LocalLensRepository : ILocalLensRepository
         return row is null ? null : (row.StorageKey, row.MediaType);
     }
 
-    public Task<LocalLensListingDto?> GetPublishedAsync(
+    public async Task<LocalLensListingDto?> GetPublishedAsync(
         Guid listingId,
-        CancellationToken cancellationToken = default) =>
-        Visible().FirstOrDefaultAsync(x => x.ListingId == listingId, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var listing = await Visible().FirstOrDefaultAsync(x => x.ListingId == listingId, cancellationToken);
+        if (listing is not null)
+        {
+            await FillMediaIdsAsync([listing], cancellationToken);
+        }
+
+        return listing;
+    }
+
+    private const double KmPerDegree = 111.32;
+
+    /// <summary>Great-circle distance in km.</summary>
+    internal static double DistanceKm(double lat1, double lng1, double lat2, double lng2)
+    {
+        const double earthRadiusKm = 6371.0088;
+        static double Rad(double degrees) => degrees * Math.PI / 180;
+        var dLat = Rad(lat2 - lat1);
+        var dLng = Rad(lng2 - lng1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+                + Math.Cos(Rad(lat1)) * Math.Cos(Rad(lat2)) * Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        return 2 * earthRadiusKm * Math.Asin(Math.Min(1, Math.Sqrt(a)));
+    }
+
+    // One query for the whole page; image order matches ImageMediaId.
+    private async Task FillMediaIdsAsync(IReadOnlyList<LocalLensListingDto> items,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count == 0) return;
+        var ids = items.Select(x => x.ListingId).ToList();
+        var media = await _context.ListingMedia.AsNoTracking()
+            .Where(m => ids.Contains(m.ListingId) && m.MediaType.StartsWith("image/"))
+            .OrderBy(m => m.SortOrder)
+            .ThenBy(m => m.MediaId)
+            .Select(m => new { m.ListingId, m.MediaId })
+            .ToListAsync(cancellationToken);
+        var byListing = media.ToLookup(m => m.ListingId, m => m.MediaId);
+        foreach (var item in items)
+        {
+            item.MediaIds = byListing[item.ListingId].ToList();
+        }
+    }
 }

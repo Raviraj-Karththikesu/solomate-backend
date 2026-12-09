@@ -29,6 +29,12 @@ public sealed class LocalLensListingDto
     /// <summary>First image of the listing; fetch it with GET listings/{listingId}/media/{imageMediaId}.</summary>
     public Guid? ImageMediaId { get; init; }
 
+    /// <summary>Every image of the listing in display order; the first one is <see cref="ImageMediaId"/>.</summary>
+    public IReadOnlyList<Guid> MediaIds { get; set; } = Array.Empty<Guid>();
+
+    /// <summary>Distance in km from the searched point; set only for a nearby search.</summary>
+    public double? DistanceKm { get; set; }
+
     public decimal? PriceMin { get; init; }
 
     public decimal? PriceMax { get; init; }
@@ -48,3 +54,6 @@ public sealed class LocalLensPageDto
 
     public int Total { get; init; }
 }
+
+/// <summary>A nearby search: listings within <see cref="RadiusKm"/> of the point, nearest first.</summary>
+public sealed record LocalLensNearPoint(double Latitude, double Longitude, double RadiusKm);

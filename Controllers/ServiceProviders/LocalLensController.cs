@@ -13,6 +13,8 @@ namespace Solo_Mate_backend.Controllers.ServiceProviders;
 public sealed class LocalLensController : ControllerBase
 {
     private const int MaxPageSize = 50;
+    private const double DefaultRadiusKm = 10;
+    private const double MaxRadiusKm = 50;
 
     private readonly ILocalLensRepository _repository;
     private readonly IServiceCategoryRepository _categories;
@@ -35,6 +37,9 @@ public sealed class LocalLensController : ControllerBase
         [FromQuery] string? category,
         [FromQuery] string? search,
         [FromQuery] Guid? attractionId,
+        [FromQuery] double? latitude,
+        [FromQuery] double? longitude,
+        [FromQuery] double? radiusKm,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -46,8 +51,24 @@ public sealed class LocalLensController : ControllerBase
                 "page must be >= 1, pageSize 1-50, category and search at most 100 characters.");
         }
 
+        LocalLensNearPoint? near = null;
+        if (latitude.HasValue || longitude.HasValue || radiusKm.HasValue)
+        {
+            var radius = radiusKm ?? DefaultRadiusKm;
+            if (latitude is not { } lat || longitude is not { } lng
+                || !double.IsFinite(lat) || lat is < -90 or > 90
+                || !double.IsFinite(lng) || lng is < -180 or > 180
+                || !double.IsFinite(radius) || radius < 1 || radius > MaxRadiusKm)
+            {
+                return ValidationProblem(
+                    "Send latitude (-90 to 90) and longitude (-180 to 180) together; radiusKm must be 1-50.");
+            }
+
+            near = new LocalLensNearPoint(lat, lng, radius);
+        }
+
         return Ok(await _repository.SearchPublishedAsync(
-            category, search, page, pageSize, cancellationToken, attractionId));
+            category, search, page, pageSize, cancellationToken, attractionId, near));
     }
 
     /// <summary>
