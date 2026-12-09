@@ -195,6 +195,8 @@ if (Test-Path $mapsKeyFile) {
 } else {
     Write-Host 'Google Maps routing and place discovery: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'
 }
+# Pack Checker: travelers' packing lists synced from the app (api/v1/me/pack-checker).
+$env:PackChecker__Enabled = 'true'
 $env:Notifications__ApiEnabled = 'true'
 $env:Notifications__Enabled = 'true'
 $env:Notifications__HelpMeProducerEnabled = 'true'
