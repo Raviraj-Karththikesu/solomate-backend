@@ -24,6 +24,11 @@ public class ProviderListing
 
     public string? LocationLabel { get; set; }
 
+    /// <summary>Optional map point the provider picked for this listing.</summary>
+    public decimal? Latitude { get; set; }
+
+    public decimal? Longitude { get; set; }
+
     public decimal? PriceMin { get; set; }
 
     public decimal? PriceMax { get; set; }

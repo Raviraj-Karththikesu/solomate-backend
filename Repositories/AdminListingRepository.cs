@@ -25,7 +25,28 @@ public sealed class AdminListingRepository(AppDbContext db) : IAdminListingRepos
         from l in listings
         join p in db.ProviderProfiles.AsNoTracking() on l.ProviderId equals p.ProviderId
         join c in db.ServiceCategories.AsNoTracking() on l.CategoryId equals c.CategoryId
-        select new AdminListingDto(l.ListingId, l.Title, p.BusinessName, c.Name, l.Status, l.UpdatedAt, l.RowVersion);
+        join a in db.Attractions.AsNoTracking() on l.AttractionId equals (Guid?)a.AttractionId into places
+        from a in places.DefaultIfEmpty()
+        select new AdminListingDto(l.ListingId, l.Title, p.BusinessName, c.Name, l.Status, l.UpdatedAt, l.RowVersion,
+            l.ListingType, l.Description, l.LocationLabel, a == null ? null : a.Name,
+            l.PriceMin, l.PriceMax, l.CurrencyCode,
+            (double?)(l.Latitude ?? (a == null ? null : (decimal?)a.Latitude)),
+            (double?)(l.Longitude ?? (a == null ? null : (decimal?)a.Longitude)),
+            db.ListingMedia
+                .Where(m => m.ListingId == l.ListingId && m.MediaType.StartsWith("image/"))
+                .OrderBy(m => m.SortOrder).ThenBy(m => m.MediaId)
+                .Select(m => (Guid?)m.MediaId)
+                .FirstOrDefault());
+
+    public async Task<(string StorageKey, string MediaType)?> GetMediaAsync(Guid actor, Guid id, Guid mediaId, CancellationToken ct)
+    {
+        var row = await (
+            from m in db.ListingMedia.AsNoTracking()
+            where m.MediaId == mediaId && m.ListingId == id && m.MediaType.StartsWith("image/")
+                  && Eligible(actor).Any(l => l.ListingId == id)
+            select new { m.StorageKey, m.MediaType }).FirstOrDefaultAsync(ct);
+        return row is null ? null : (row.StorageKey, row.MediaType);
+    }
 
     public async Task<PagedResult<AdminListingDto>> ListAsync(Guid actor, AdminListingQuery query, CancellationToken ct)
     {

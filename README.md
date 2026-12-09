@@ -3,7 +3,7 @@
 SoloMate is an ASP.NET Core .NET 8 REST API foundation using layered architecture, the Repository-Service pattern, Entity Framework Core 8, SQL Server LocalDB, and SignalR.
 
 > **Team: run the whole app locally (backend + Flutter + Angular) with demo accounts:**
-> follow [`local-dev/README.md`](local-dev/README.md) — one setup script, then two start scripts.
+> follow [`local-dev/README.md`](local-dev/README.md) — clone the three repos side by side, then double-click `local-dev\START-SOLOMATE.cmd`.
 > No keys or passwords needed from the project lead.
 
 ## Prerequisites
@@ -33,7 +33,7 @@ Do not put passwords or production connection strings in tracked configuration. 
 $env:ConnectionStrings__SoloMate = "your-connection-string"
 ```
 
-The project lead owns the database schema, shared relationships, `AppDbContext`, and migrations. Team members must not create or apply migrations or recreate the database.
+The project lead owns the database schema, shared relationships, `AppDbContext`, and migrations. Team members must not create, edit or remove migrations or recreate the shared database; the local-dev scripts apply the committed migrations to each member's own local database automatically.
 
 ## Restore, Build, and Run
 

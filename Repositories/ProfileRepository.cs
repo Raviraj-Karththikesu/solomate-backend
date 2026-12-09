@@ -282,8 +282,9 @@ public sealed class ProfileRepository
             City = profile.City,
             Bio = profile.Bio,
 
-            // Protected media delivery is not approved yet.
-            PhotoUrl = null,
+            PhotoUrl = profile.PhotoMediaKey is { } photoKey
+                ? Solo_Mate_backend.Services.Media.MediaService.ProfilePhotoUrl(identity.UserId, photoKey)
+                : null,
 
             CreatedAtUtc = profile.CreatedAtUtc,
             UpdatedAtUtc = profile.UpdatedAtUtc,

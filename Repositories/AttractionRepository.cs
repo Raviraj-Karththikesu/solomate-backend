@@ -141,6 +141,17 @@ public sealed class AttractionRepository
             x => x.AttractionId,
             x => x.InterestId);
 
+        // First photo (lowest sort order) of each place, if an administrator uploaded one.
+        var photos = (await _context.AttractionMedia
+                .AsNoTracking()
+                .Where(m => attractionIds.Contains(m.AttractionId))
+                .Select(m => new { m.AttractionId, m.MediaId, m.SortOrder })
+                .ToListAsync(cancellationToken))
+            .GroupBy(m => m.AttractionId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(m => m.SortOrder).First().MediaId);
+
         return attractions.Select(a =>
             new AttractionDto
             {
@@ -152,7 +163,11 @@ public sealed class AttractionRepository
 
                 Description = a.Description,
 
-                Latitude = (double?)a.Latitude,
+                ImageUrl = photos.TryGetValue(a.AttractionId, out var mediaId)
+                    ? $"/api/v1/attractions/{a.AttractionId:D}/photos/{mediaId:D}"
+                    : null,
+
+                Latitude = (double)a.Latitude,
 
                 Longitude = (double?)a.Longitude,
 

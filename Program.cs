@@ -102,6 +102,20 @@ if (jwtEnabled)
     }
 }
 
+if (builder.Configuration.GetValue<bool>("PackChecker:Enabled"))
+{
+    if (!builder.Environment.IsDevelopment() || !jwtEnabled)
+        throw new InvalidOperationException("Pack Checker requires Development and centralized JWT.");
+
+    builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+    builder.Services.AddScoped(_ => Solo_Mate_backend.PackChecker.Persistence.PackCheckerDbContext.Open(
+        builder.Configuration.GetConnectionString("SoloMate")!));
+    builder.Services.AddScoped<IPackCheckerRepository, PackCheckerRepository>();
+    builder.Services.AddScoped<IPackCheckerService, Solo_Mate_backend.Services.PackChecker.PackCheckerService>();
+    mvc.ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(
+        new Solo_Mate_backend.Controllers.PackCheckerFeatureProvider()));
+}
+
 // Trip Planning stays dormant unless explicitly enabled for an approved local test.
 if (tripPlanningEnabled)
 {
@@ -198,6 +212,15 @@ if (serviceProvidersEnabled)
             new DevelopmentProviderControllers());
     });
 }
+
+// Profile pictures and place photos (use the provider file storage when it is configured;
+// without it the photo endpoints answer 503).
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Repositories.IMediaRepository, Solo_Mate_backend.Repositories.MediaRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Services.IMediaService, Solo_Mate_backend.Services.Media.MediaService>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ListingLocationRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Interfaces.Services.IListingLocationService, Solo_Mate_backend.Services.ServiceProviders.ListingLocationService>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ProviderNotificationRepository>();
+builder.Services.AddScoped<Solo_Mate_backend.Services.ServiceProviders.ProviderNotificationService>();
 
 // P-5: HelpMe. Development + centralized JWT only; requires approved categories/urgencies.
 if (builder.Configuration.GetValue<bool>("HelpMe:Enabled"))

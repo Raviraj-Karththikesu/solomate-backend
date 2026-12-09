@@ -70,10 +70,10 @@ Test("controller keeps [NonController] so an unmodified host never exposes it", 
     return Task.CompletedTask;
 });
 
-Test("exactly the 12 approved POST routes exist", () =>
+Test("exactly the 13 approved POST routes exist", () =>
 {
     var routes = actions.SelectMany(a => a.GetCustomAttributes<HttpPostAttribute>()).Select(a => a.Template).OrderBy(t => t).ToArray();
-    var expected = new[] { "change-password", "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "resend-verification", "reset-password", "verify-email", "verify-recovery-otp" };
+    var expected = new[] { "change-password", "email-link/{actionName:regex(^(verify|recover)$)}", "forgot-password", "google", "login", "logout", "refresh", "register", "resend-otp", "resend-verification", "reset-password", "verify-email", "verify-recovery-otp" };
     Require(routes.SequenceEqual(expected), "route set " + string.Join(",", routes));
     return Task.CompletedTask;
 });
@@ -91,9 +91,9 @@ Test("only logout and change-password require authentication; all others are exp
     return Task.CompletedTask;
 });
 
-Test("every action accepts a CancellationToken", () =>
+Test("every asynchronous action accepts a CancellationToken", () =>
 {
-    foreach (var action in actions)
+    foreach (var action in actions.Where(a => typeof(Task).IsAssignableFrom(a.ReturnType)))
         Require(action.GetParameters().Any(p => p.ParameterType == typeof(CancellationToken)), action.Name);
     return Task.CompletedTask;
 });
@@ -451,14 +451,33 @@ Test("HTTP: service failure surfaces as problem+json", async () =>
     Require(!body.Contains("a-long-synthetic-password") && !body.Contains("traveler@example.invalid"), "echoed input");
 });
 
-Test("HTTP: Swagger documents all 12 auth operations", async () =>
+Test("HTTP: Swagger documents all auth paths and the link landing page", async () =>
 {
     var (app, client, _) = await StartHost(true);
     await using var _a = app; using var _c = client;
     using var doc = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
     var paths = doc.RootElement.GetProperty("paths").EnumerateObject().Where(p => p.Name.StartsWith("/api/auth/")).ToArray();
-    Require(paths.Length == 12, "path count " + paths.Length);
+    Require(paths.Single(p => p.Name.Contains("email-link")).Value.TryGetProperty("get", out _), "link landing page");
+    Require(paths.Length == 13, "path count " + paths.Length);
     Require(paths.All(p => p.Value.TryGetProperty("post", out _)), "post operations");
+});
+
+Test("email links bind the challenge, purpose and expiry", () =>
+{
+    var links = new AccountEmailLinks(new Uri("https://test.example/"),
+        new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+    var id = Guid.NewGuid();
+    var token = new Uri(links.Create(false, id, "123456", DateTime.UtcNow.AddMinutes(5))).Fragment[1..];
+    var challenge = links.Read("verify", token);
+    Require(challenge.ChallengeId == id && challenge.Code == "123456", "wrong challenge");
+    var expired = new Uri(links.Create(true, id, "123456", DateTime.UtcNow.AddMinutes(-1))).Fragment[1..];
+    foreach (var invalid in new[] { token, expired, "invalid" })
+    {
+        try { links.Read("recover", invalid); }
+        catch (System.Security.Cryptography.CryptographicException) { continue; }
+        throw new InvalidOperationException("Invalid recovery link accepted.");
+    }
+    return Task.CompletedTask;
 });
 
 // ---------- Run ----------

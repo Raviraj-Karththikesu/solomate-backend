@@ -9,7 +9,8 @@
 #   4. Creates your OWN local database (default SoloMate_Local) from the committed migrations.
 #   5. Loads the demo catalogue and ready demo accounts (local-dev\seed-demo.sql).
 #   6. Exports the dev certificate's public part for the Android debug build.
-# Nothing here needs a password, API key or any value from the project lead.
+#   7. Optionally unlocks the team keys (Gmail emails, Google Maps) from local-dev\secrets.enc with
+#      the team password from the project lead. Press Enter to skip: everything still runs.
 param(
     [string]$Database = 'SoloMate_Local'
 )
@@ -33,7 +34,11 @@ $ok = (Need 'dotnet' 'install the .NET 8 SDK: winget install Microsoft.DotNet.SD
 $ok = (Need 'sqllocaldb' 'install SQL Server Express LocalDB: winget install Microsoft.SQLServer.2022.Express (choose LocalDB), or the LocalDB option of the SQL Server Express installer') -and $ok
 $ok = (Need 'sqlcmd' 'install sqlcmd: winget install Microsoft.Sqlcmd') -and $ok
 if (-not $ok) { throw 'Install the missing tools above, open a NEW PowerShell window, and run setup again.' }
-if (-not ((dotnet --list-sdks) -match '^8\.')) { throw '.NET 8 SDK not found (dotnet --list-sdks). Install it: winget install Microsoft.DotNet.SDK.8' }
+# The backend targets .NET 8: any SDK 8 or newer builds it, and it runs on the ASP.NET Core 8 runtime
+# (included with the .NET 8 SDK).
+$sdkOk = @(dotnet --list-sdks | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 8 }).Count -gt 0
+$runtimeOk = @(dotnet --list-runtimes | Where-Object { $_ -match '^Microsoft\.AspNetCore\.App 8\.' }).Count -gt 0
+if (-not ($sdkOk -and $runtimeOk)) { throw '.NET 8 not found (needs a .NET SDK 8+ and the ASP.NET Core 8 runtime). Install it: winget install Microsoft.DotNet.SDK.8' }
 if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) { Write-Host 'Flutter not found - only needed for the app (https://docs.flutter.dev/get-started/install/windows).' -ForegroundColor Yellow }
 if (-not (Get-Command mailpit -ErrorAction SilentlyContinue)) {
     Write-Host 'Mailpit not found (catches verification emails locally). Installing with winget...' -ForegroundColor Yellow
@@ -74,9 +79,27 @@ if (-not (Test-Path $cert)) {
 }
 Write-Host "Dev certificate (public part) for Android: $cert"
 
+Step 'Team keys: Gmail verification emails and Google Maps (local-dev\secrets.enc)'
+$haveKeys = (Test-Path (Join-Path $dir 'gmail-smtp.xml')) -or (Test-Path (Join-Path $dir 'google-maps-key.txt'))
+if ($haveKeys) {
+    Write-Host 'Keys already present in %USERPROFILE%\.solomate - skipped (run local-dev\unlock-secrets.ps1 -Force to refresh).'
+} elseif (Test-Path (Join-Path $PSScriptRoot 'secrets.enc')) {
+    Write-Host 'Enter the team password from the project lead, or just press Enter to skip'
+    Write-Host '(without it: emails go to the local Mailpit inbox, maps use OpenStreetMap).'
+    $secure = Read-Host 'Team password' -AsSecureString
+    if ($secure.Length -gt 0) {
+        $env:SOLOMATE_TEAM_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+        try { & (Join-Path $PSScriptRoot 'unlock-secrets.ps1') }
+        catch { Write-Host "Keys not unlocked: $($_.Exception.Message) Run local-dev\unlock-secrets.ps1 later." -ForegroundColor Yellow }
+        finally { Remove-Item env:SOLOMATE_TEAM_PASSWORD -ErrorAction SilentlyContinue }
+    } else {
+        Write-Host 'Skipped. Run local-dev\unlock-secrets.ps1 any time later.'
+    }
+}
+
 Write-Host ''
 Write-Host 'Setup finished.' -ForegroundColor Green
-Write-Host 'Next (each in its own PowerShell window):'
+Write-Host 'Next: double-click local-dev\START-SOLOMATE.cmd (starts backend, admin web and app), or each in its own window:'
 Write-Host '  powershell -ExecutionPolicy Bypass -File local-dev\start-backend.ps1'
 Write-Host '  powershell -ExecutionPolicy Bypass -File local-dev\start-flutter-web.ps1     ->  http://localhost:8080'
 Write-Host 'Sign in with admin@solomate.test / provider@solomate.test / traveler@solomate.test, password Demo@12345'

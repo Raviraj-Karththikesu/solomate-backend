@@ -13,12 +13,22 @@
 #                         Get-Credential -Message 'Gmail address + App Password' | Export-Clixml "$env:USERPROFILE\.solomate\gmail-smtp.xml"
 # Google Maps routing (optional): put a key in %USERPROFILE%\.solomate\google-maps-key.txt. Without it,
 # route estimates say "unavailable" and everything else works.
+#
+# Visual Studio (F5): run once with -SaveForVisualStudio. It saves these same settings as .NET
+# user-secrets (%APPDATA%\Microsoft\UserSecrets, outside git) and the JWT key as a Windows user
+# environment variable, then exits. Restart Visual Studio, pick the "https" profile, press F5.
+# Directory.Build.targets keeps the LocalDB identity current before every Visual Studio build.
+# Run it again after a git pull with new migrations, or when keys change.
 param(
     [string]$Database = 'SoloMate_Local',
-    [ValidateSet('', 'Gmail', 'Resend', 'Mailpit')][string]$Email = ''
+    [ValidateSet('', 'SendGrid', 'Gmail', 'Resend', 'Mailpit')][string]$Email = '',
+    [switch]$SaveForVisualStudio
 )
 
 $ErrorActionPreference = 'Stop'
+# Settings this script adds to the environment are found by comparing with this snapshot.
+$envBefore = @{}
+Get-ChildItem env: | ForEach-Object { $envBefore[$_.Name] = $_.Value }
 $repo = Split-Path $PSScriptRoot -Parent
 $db = $Database
 $server = '(localdb)\MSSQLLocalDB'
@@ -45,6 +55,9 @@ if (-not $row) { throw "Could not reach database $db on $server. Did you run loc
 $parts = $row.Split('|')
 $serverName = $parts[0].Trim(); $dbGuid = $parts[1].Trim()
 
+# New migrations from "git pull" are applied here, so nobody has to remember a separate step.
+& (Join-Path $PSScriptRoot 'update-database.ps1') -Database $db -Server $server
+
 $blocklist = Join-Path $env:TEMP 'solomate-local-blocklist.txt'
 Set-Content -Path $blocklist -Encoding utf8 -Value @('passwordpassword1', '123456789012345', 'solomatesolomate')
 
@@ -65,9 +78,19 @@ $env:Authentication__PasswordBlocklistPath = $blocklist
 $gmailFile = Join-Path $dir 'gmail-smtp.xml'
 $resendKeyFile = Join-Path $dir 'resend-api-key.txt'
 if (-not $Email) {
-    $Email = if (Test-Path $gmailFile) { 'Gmail' } elseif (Test-Path $resendKeyFile) { 'Resend' } else { 'Mailpit' }
+    $Email = if ($env:SENDGRID_API_KEY) { 'SendGrid' } elseif (Test-Path $gmailFile) { 'Gmail' } elseif (Test-Path $resendKeyFile) { 'Resend' } else { 'Mailpit' }
 }
-if ($Email -eq 'Gmail') {
+if (-not $env:Authentication__Email__PublicOrigin) { $env:Authentication__Email__PublicOrigin = 'https://localhost:7120' }
+if ($Email -eq 'SendGrid') {
+    if (-not $env:SENDGRID_API_KEY -or -not $env:SENDGRID_FROM_EMAIL) { throw 'Set SENDGRID_API_KEY and SENDGRID_FROM_EMAIL (a verified sender).' }
+    $env:Authentication__Email__Smtp__Host = 'smtp.sendgrid.net'
+    $env:Authentication__Email__Smtp__Port = '587'
+    $env:Authentication__Email__Smtp__EnableSsl = 'true'
+    $env:Authentication__Email__Smtp__UserName = 'apikey'
+    $env:Authentication__Email__Smtp__Password = $env:SENDGRID_API_KEY
+    $env:Authentication__Email__Smtp__FromAddress = $env:SENDGRID_FROM_EMAIL
+    $env:Authentication__Email__Smtp__FromName = 'SoloMate'
+} elseif ($Email -eq 'Gmail') {
     if (-not (Test-Path $gmailFile)) { throw "Missing $gmailFile. See the Get-Credential command at the top of this script." }
     $gmail = Import-Clixml $gmailFile
     $env:Authentication__Email__Smtp__Host = 'smtp.gmail.com'
@@ -153,6 +176,8 @@ $env:ServiceProviders__ApprovedDatabase__DatabaseGuid = $dbGuid
 $env:ServiceProviders__Uploads__MaxMediaBytes = '5242880'
 $env:ServiceProviders__Uploads__MaxDocumentBytes = '10485760'
 $env:ServiceProviders__Uploads__MediaContentTypes__0 = 'image/png'
+$env:ServiceProviders__Uploads__MediaContentTypes__1 = 'image/jpeg'
+$env:ServiceProviders__Uploads__MediaContentTypes__2 = 'image/webp'
 $env:ServiceProviders__Uploads__DocumentContentTypes__0 = 'application/pdf'
 $env:ServiceProviders__Uploads__DocumentContentTypes__1 = 'image/png'
 $env:ServiceProviders__Uploads__DocumentTypes__0 = 'BUSINESS_REGISTRATION'
@@ -164,9 +189,11 @@ $mapsKeyFile = Join-Path $dir 'google-maps-key.txt'
 if (Test-Path $mapsKeyFile) {
     $env:GoogleMaps__ApiKey = (Get-Content $mapsKeyFile -Raw).Trim()
     $env:GoogleMaps__Routes__Enabled = 'true'
-    Write-Host 'Google Maps routing: ON'
+    $env:GoogleMaps__Places__Enabled = 'true'
+    $env:GoogleMaps__IPv4Only = 'true'
+    Write-Host 'Google Maps routing and place discovery: ON'
 } else {
-    Write-Host 'Google Maps routing: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'
+    Write-Host 'Google Maps routing and place discovery: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'
 }
 $env:Notifications__ApiEnabled = 'true'
 $env:Notifications__Enabled = 'true'
@@ -177,4 +204,29 @@ $env:Notifications__Worker__BatchSize = '50'
 
 Write-Host "Database: $db   API: https://localhost:7120/swagger"
 Set-Location $repo
+
+if ($SaveForVisualStudio) {
+    $project = Join-Path $repo 'Solo_Mate-backend.csproj'
+    $match = Select-String -Path $project -Pattern '<UserSecretsId>([^<]+)</UserSecretsId>' | Select-Object -First 1
+    if (-not $match) { throw "No UserSecretsId in $project." }
+    # Every "Section__Key" variable set above, as "Section:Key" (the user-secrets form).
+    $settings = [ordered]@{}
+    Get-ChildItem env: | Where-Object { $_.Name -like '*__*' -and $envBefore[$_.Name] -ne $_.Value } |
+        Sort-Object Name | ForEach-Object { $settings[($_.Name -replace '__', ':')] = $_.Value }
+    # The backend accepts the JWT signing key only from an environment variable (JwtSettings.cs).
+    $settings.Remove('Jwt:SigningKey')
+    $settings['Authentication:Email:PublicOrigin'] = $env:Authentication__Email__PublicOrigin
+    [Environment]::SetEnvironmentVariable('Jwt__SigningKey', $env:Jwt__SigningKey, 'User')
+    $secretsDir = Join-Path $env:APPDATA "Microsoft\UserSecrets\$($match.Matches[0].Groups[1].Value)"
+    New-Item -ItemType Directory -Force $secretsDir | Out-Null
+    $file = Join-Path $secretsDir 'secrets.json'
+    [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 2), (New-Object Text.UTF8Encoding $false))
+    Write-Host ''
+    Write-Host "Saved $($settings.Count) settings for Visual Studio ($file)" -ForegroundColor Green
+    Write-Host 'and the JWT key as the Windows user environment variable Jwt__SigningKey.'
+    Write-Host 'Close and reopen Visual Studio once, open Solo_Mate-backend.slnx, pick "https", press F5.'
+    if ($Email -eq 'Mailpit') { Write-Host 'Emails go to Mailpit: keep it running (http://localhost:8025).' }
+    return
+}
+
 dotnet run --project Solo_Mate-backend.csproj --launch-profile https

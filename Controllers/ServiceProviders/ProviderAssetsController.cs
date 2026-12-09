@@ -65,7 +65,9 @@ public sealed class ProviderAssetsController(
             {
                 AttractionId = attraction.AttractionId,
                 Name = attraction.Name,
-                DistrictName = district.Name
+                DistrictName = district.Name,
+                Latitude = (double)attraction.Latitude,
+                Longitude = (double)attraction.Longitude
             };
 
         if (!string.IsNullOrWhiteSpace(search))
