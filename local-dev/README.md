@@ -203,13 +203,14 @@ lets the module guards accept that **one** Azure SQL server, with SQL login over
 TLS. The database name, database identity GUID and migration-history checks are unchanged,
 and without the setting nothing changes locally.
 
-`azure-hosted-settings.ps1` builds every setting. It reads the SQL login from
+`azure-hosted-settings.ps1` builds every setting. Emails carry the 6-digit code by default; pass
+`-EmailLinkOrigin` only if you want sign-up and recovery links instead. It reads the SQL login from
 `%USERPROFILE%\.solomate\azure-sql.txt` (`server=`, `user=`, `password=`) and generates the
 signing keys once into `%USERPROFILE%\.solomate\azure-app-keys.txt`; neither file is committed.
 
 ```powershell
-$s = & local-dev\azure-hosted-settings.ps1 -PublicOrigin https://<app>.azurewebsites.net `
-    -FilesRoot 'D:\home\data\solomate' -CorsOrigins @('https://<admin-site>')
+$s = & local-dev\azure-hosted-settings.ps1 -FilesRoot 'D:\home\data\solomate' `
+    -CorsOrigins @('https://<admin-site>')
 ```
 
 Demo only: the demo accounts use the public password above, so change or disable them

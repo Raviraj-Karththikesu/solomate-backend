@@ -6,12 +6,15 @@
 # keys are generated once into %USERPROFILE%\.solomate\azure-app-keys.txt (both stay on
 # the deploying machine, never in git).
 #
-#   $s = & local-dev\azure-hosted-settings.ps1 -PublicOrigin https://<app>.azurewebsites.net -FilesRoot 'D:\home\data\solomate'
+#   $s = & local-dev\azure-hosted-settings.ps1 -FilesRoot 'D:\home\data\solomate'
+#
+# Emails carry a 6-digit code by default. Pass -EmailLinkOrigin https://<app>.azurewebsites.net
+# only to send sign-up and recovery links instead (see README).
 #
 # The host runs in Development mode because JWT and every module are approved only for
 # Development; HostedDeployment__SqlServer lets the module guards accept the one Azure SQL server.
 param(
-    [Parameter(Mandatory)] [string] $PublicOrigin,
+    [string] $EmailLinkOrigin = '',
     [Parameter(Mandatory)] [string] $FilesRoot,
     [string] $BlocklistPath = (Join-Path $FilesRoot 'password-blocklist.txt'),
     [string[]] $CorsOrigins = @()
@@ -66,7 +69,7 @@ $s['Authentication__ApiEnabled'] = 'true'
 $s['Authentication__Otp__SecretKeyBase64'] = $keys.otp
 $s['Authentication__PasswordBlocklistPath'] = $BlocklistPath
 $s['Authentication__CompromisedPasswords__SkipInDevelopment'] = 'true'
-$s['Authentication__Email__PublicOrigin'] = $PublicOrigin
+if ($EmailLinkOrigin) { $s['Authentication__Email__PublicOrigin'] = $EmailLinkOrigin }
 
 $gmailFile = Join-Path $dir 'gmail-smtp.xml'
 if (Test-Path $gmailFile) {
