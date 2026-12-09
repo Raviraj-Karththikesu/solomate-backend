@@ -101,16 +101,17 @@ $s['TripPlanning__ApprovedDatabaseServer'] = $host_
 $s['TripPlanning__ApprovedDatabaseGuid'] = $dbGuid
 
 $s['Administration__Enabled'] = 'true'
-$s['Administration__RestorationProvenanceApproved'] = 'false'
+$s['Administration__RestorationProvenanceApproved'] = 'true'   # admins can reactivate suspended travelers
 $s['Administration__ApprovedDatabase__DataSource'] = $dataSource
 $s['Administration__ApprovedDatabase__ServerName'] = $serverName
 $s['Administration__ApprovedDatabase__DatabaseName'] = 'SoloMate'
 $s['Administration__ApprovedDatabase__DatabaseGuid'] = $dbGuid
 $j = 0
-foreach ($slug in 'local-demo','food','local-guide','new-places','festivals-events','culture-heritage','adventure-outdoors','wildlife-safari') {
+foreach ($slug in 'local-demo','food','local-guide','new-places','festivals-events','culture-heritage','adventure-outdoors','wildlife-safari','*') {  # '*' = admins may activate categories they create
     $s["Administration__ApprovedCategorySlugs__$j"] = $slug; $j++
 }
 $s['Administration__ApprovedReportOrigins__0'] = 'LocalDemo'
+$s['Administration__ApprovedReportOrigins__1'] = 'ConnectMe'   # reports travelers send from the app
 
 $s['HelpMe__Enabled'] = 'true'
 $s['HelpMe__Categories__0'] = 'DIRECTIONS'; $s['HelpMe__Categories__1'] = 'TRANSPORT'; $s['HelpMe__Categories__2'] = 'LANGUAGE'
