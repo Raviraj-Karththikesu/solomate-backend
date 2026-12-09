@@ -149,6 +149,7 @@ public static class ConnectMeServiceRegistration
         services.TryAddScoped<
             ConnectMeSignalRPublisher>();
 
+        services.TryAddScoped<Support.SupportChatService>();
         services.TryAddSingleton<NearMeLiveStore>();
         services.TryAddSingleton<NearMeMeetingStore>();
 
@@ -178,7 +179,9 @@ public sealed class ConnectMeControllerFeatureProvider :
             typeof(ConnectMeController).GetTypeInfo(),
             typeof(NearMeMeetingController).GetTypeInfo(),
             typeof(NearMeLiveController).GetTypeInfo(),
-            typeof(ConnectMeMessagesController).GetTypeInfo()
+            typeof(ConnectMeMessagesController).GetTypeInfo(),
+            typeof(SupportChatController).GetTypeInfo(),
+            typeof(AdminSupportChatController).GetTypeInfo()
         ];
 
         foreach (var controller in controllers)
@@ -200,7 +203,9 @@ public sealed class ConnectMeSwaggerOperationFilter :
                 typeof(ConnectMeController) &&
             context.MethodInfo.DeclaringType != typeof(NearMeMeetingController) &&
             context.MethodInfo.DeclaringType != typeof(NearMeLiveController) &&
-            context.MethodInfo.DeclaringType != typeof(ConnectMeMessagesController))
+            context.MethodInfo.DeclaringType != typeof(ConnectMeMessagesController) &&
+            context.MethodInfo.DeclaringType != typeof(SupportChatController) &&
+            context.MethodInfo.DeclaringType != typeof(AdminSupportChatController))
         {
             return;
         }
