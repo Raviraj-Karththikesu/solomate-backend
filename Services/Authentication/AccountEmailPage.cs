@@ -16,30 +16,32 @@ internal static class AccountEmailPage
         const token = location.hash.slice(1);
         history.replaceState(null, '', location.pathname);
         const el = id => document.getElementById(id);
-        el('title').textContent = recovery ? 'Recover your account' : 'Verify your email';
-        el('submit').textContent = recovery ? 'Continue to reset password' : 'Verify email';
+        el('title').textContent = recovery ? 'Reset your password' : 'Verify your email';
+        document.title = el('title').textContent + ' | SoloMate';
+        el('fields').hidden = !recovery;
+        el('password').required = el('confirm').required = recovery;
+        el('submit').textContent = recovery ? 'Save new password' : 'Verify email';
         let resetToken;
+        function post(url, body) {
+          return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+        }
         if (!token) { el('form').hidden = true; el('message').textContent = 'Reopen the link from your latest SoloMate email.'; }
         el('form').onsubmit = async event => {
           event.preventDefault();
-          if (resetToken && el('password').value !== el('confirm').value) { el('message').textContent = 'Passwords must match.'; return; }
+          if (recovery && el('password').value !== el('confirm').value) { el('message').textContent = 'Passwords must match.'; return; }
           el('submit').disabled = true;
           try {
-            const result = await fetch(resetToken ? '../reset-password' : location.pathname, {
-              method:'POST', headers:{'Content-Type':'application/json'},
-              body:JSON.stringify(resetToken ? {resetToken,newPassword:el('password').value,confirmPassword:el('confirm').value} : token)
-            });
-            if (!result.ok) { el('message').textContent = resetToken ? 'Check your password or request a fresh recovery link.' : 'Request a fresh email link and try again.'; return; }
-            if (recovery && !resetToken) {
-              resetToken = (await result.json()).resetToken;
-              el('fields').hidden = false;
-              el('password').required = el('confirm').required = true;
-              el('submit').textContent = 'Save new password';
-              el('message').textContent = 'Choose a new password for SoloMate.';
-            } else {
-              el('form').reset(); el('form').hidden = true;
-              el('message').textContent = recovery ? 'Password updated. Return to SoloMate to log in.' : 'Email verified. Return to SoloMate to log in.';
+            if (!resetToken) {
+              const result = await post(location.pathname, token);
+              if (!result.ok) { el('message').textContent = 'Request a fresh email link and try again.'; return; }
+              if (recovery) resetToken = (await result.json()).resetToken;
             }
+            if (recovery) {
+              const saved = await post('../reset-password', {resetToken,newPassword:el('password').value,confirmPassword:el('confirm').value});
+              if (!saved.ok) { el('message').textContent = 'Check your password or request a fresh recovery link.'; return; }
+            }
+            el('form').reset(); el('form').hidden = true;
+            el('message').textContent = recovery ? 'Password updated. Return to SoloMate to log in.' : 'Email verified. Return to SoloMate to log in.';
           } catch { el('message').textContent = 'Connection failed. Please try again.'; }
           finally { el('submit').disabled = false; }
         };
