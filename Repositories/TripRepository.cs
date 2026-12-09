@@ -54,7 +54,6 @@ public sealed class TripRepository : ITripRepository
                 EndDate = trip.EndDate,
                 Status = trip.Status
             })
-            .Take(3)
             .ToListAsync(cancellationToken);
     }
 

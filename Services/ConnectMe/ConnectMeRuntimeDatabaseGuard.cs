@@ -105,7 +105,7 @@ public static class ConnectMeRuntimeDatabaseGuard
                     expected, StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
-                    "Connect Me Release 08 migration inventory mismatch.");
+                    "Connect Me approved migration inventory mismatch.");
             }
 
             if ((await db.Database.GetPendingMigrationsAsync(

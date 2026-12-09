@@ -44,7 +44,7 @@ public sealed class AdministrationDatabaseGuard
     }
 
     private static InvalidOperationException Rejected() =>
-        new("Administration requires the approved isolated SQL Server database and exact Release 08 migration history.");
+        new("Administration requires the approved isolated SQL Server database and exact approved migration history.");
 
     public void ValidateConnection(string connectionString)
     {

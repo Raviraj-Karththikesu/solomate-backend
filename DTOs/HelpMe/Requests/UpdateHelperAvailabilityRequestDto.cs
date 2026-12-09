@@ -1,3 +1,4 @@
+
 namespace Solo_Mate_backend.DTOs.HelpMe.Requests;
 
 public sealed record UpdateHelperAvailabilityRequestDto
@@ -12,7 +13,11 @@ public sealed record UpdateHelperAvailabilityRequestDto
 
     public required bool LocationSharingConsent { get; init; }
 
+    public bool ShowApproximateArea { get; init; }
+
     public required string ExpectedVersion { get; init; }
 
     public required string IdempotencyKey { get; init; }
 }
+
+

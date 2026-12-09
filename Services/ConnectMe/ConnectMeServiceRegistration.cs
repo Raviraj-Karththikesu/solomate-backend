@@ -67,6 +67,11 @@ public static class ConnectMeServiceRegistration
         services.TryAddScoped<
             ConnectMeDiscoveryProjectionRepository>();
 
+        services.TryAddSingleton<TripMatchConsentStore>();
+        services.TryAddScoped<TripMatchService>();
+        services.TryAddSingleton<NearMeConsentStore>();
+        services.TryAddScoped<NearMeService>();
+
         services.TryAddScoped<
             ConnectMeDiscoveryRelationshipRepository>();
 
@@ -144,6 +149,9 @@ public static class ConnectMeServiceRegistration
         services.TryAddScoped<
             ConnectMeSignalRPublisher>();
 
+        services.TryAddSingleton<NearMeLiveStore>();
+        services.TryAddSingleton<NearMeMeetingStore>();
+
         return services;
     }
 
@@ -168,6 +176,8 @@ public sealed class ConnectMeControllerFeatureProvider :
         TypeInfo[] controllers =
         [
             typeof(ConnectMeController).GetTypeInfo(),
+            typeof(NearMeMeetingController).GetTypeInfo(),
+            typeof(NearMeLiveController).GetTypeInfo(),
             typeof(ConnectMeMessagesController).GetTypeInfo()
         ];
 
@@ -188,8 +198,9 @@ public sealed class ConnectMeSwaggerOperationFilter :
     {
         if (context.MethodInfo.DeclaringType !=
                 typeof(ConnectMeController) &&
-            context.MethodInfo.DeclaringType !=
-                typeof(ConnectMeMessagesController))
+            context.MethodInfo.DeclaringType != typeof(NearMeMeetingController) &&
+            context.MethodInfo.DeclaringType != typeof(NearMeLiveController) &&
+            context.MethodInfo.DeclaringType != typeof(ConnectMeMessagesController))
         {
             return;
         }

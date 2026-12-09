@@ -91,7 +91,7 @@ public sealed class ProviderDatabaseGuard
     private static InvalidOperationException Rejected()
     {
         return new InvalidOperationException(
-            "Service Providers require the approved isolated database and exact Release 08 migration history.");
+            "Service Providers require the approved isolated database and exact approved migration history.");
     }
 
     public void ValidateConnection(string connectionString)

@@ -16,7 +16,7 @@ namespace Solo_Mate_backend.Controllers;
 [ApiController]
 [Authorize(Roles = AuthConstants.Roles.Traveler)]
 [Route("api/v1/me")]
-public sealed class HomeProfileSettingsController : ControllerBase
+public sealed partial class HomeProfileSettingsController : ControllerBase
 {
     private readonly IHomeDashboardService _home;
     private readonly IProfileManagementService _profile;

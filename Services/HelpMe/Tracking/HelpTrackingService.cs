@@ -1,3 +1,4 @@
+
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -66,8 +67,19 @@ public sealed class HelpDestinationResponseDto
     public DateTimeOffset? LocationCapturedAt { get; init; }
 }
 
+public sealed record HelpRequesterLocationUpdate(bool Enabled, double? Latitude, double? Longitude,
+    double? AccuracyMeters, DateTimeOffset? CapturedAt, bool AllowGoogleNavigation = false);
+
+public sealed record HelpRequesterPosition(double Latitude, double Longitude, double AccuracyMeters,
+    DateTimeOffset CapturedAt, DateTimeOffset ExpiresAt, bool AllowGoogleNavigation);
+
+public sealed record HelpCoarseArea(double Latitude, double Longitude, DateTimeOffset ExpiresAt);
+
 public interface IHelpTrackingService
 {
+    Task<HelpRequesterPosition?> RequesterPositionAsync(Guid userId, Guid assignmentId, CancellationToken ct);
+    Task SetRequesterPositionAsync(Guid userId, Guid assignmentId, HelpRequesterLocationUpdate update, CancellationToken ct);
+
     /// <summary>
     /// The traveler's exact point, only for the assigned helper, only while the assignment is
     /// Assigned or On the way, and only if the traveler consented to share their location.
@@ -103,6 +115,40 @@ public sealed class HelpTrackingStore
         int? RouteDurationSeconds);
 
     private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
+    private readonly ConcurrentDictionary<Guid, HelpRequesterPosition> _requesterPoints = new();
+    private readonly ConcurrentDictionary<Guid, HelpCoarseArea> _helperAreas = new();
+
+    public void SetRequester(Guid id, HelpRequesterPosition? point, DateTimeOffset now)
+    {
+        foreach (var pair in _requesterPoints)
+            if (pair.Value.ExpiresAt <= now) ((ICollection<KeyValuePair<Guid, HelpRequesterPosition>>)_requesterPoints).Remove(pair);
+        if (point is null) _requesterPoints.TryRemove(id, out _);
+        else _requesterPoints[id] = point;
+    }
+
+    public HelpRequesterPosition? GetRequester(Guid id, DateTimeOffset now)
+    {
+        if (!_requesterPoints.TryGetValue(id, out var point)) return null;
+        if (point.ExpiresAt > now) return point;
+        ((ICollection<KeyValuePair<Guid, HelpRequesterPosition>>)_requesterPoints).Remove(new(id, point));
+        return null;
+    }
+
+    public void SetHelperArea(Guid id, double? lat, double? lng, bool allowed, DateTimeOffset now)
+    {
+        foreach (var pair in _helperAreas)
+            if (pair.Value.ExpiresAt <= now) ((ICollection<KeyValuePair<Guid, HelpCoarseArea>>)_helperAreas).Remove(pair);
+        if (!allowed || lat is null || lng is null || !double.IsFinite(lat.Value) || !double.IsFinite(lng.Value))
+        { _helperAreas.TryRemove(id, out _); return; }
+        // Fixed ~2 km cells: never expose an individual's precise pre-match point.
+        _helperAreas[id] = new HelpCoarseArea(
+            Math.Clamp(Math.Floor(lat.Value / .02) * .02 + .01, -90, 90),
+            Math.Clamp(Math.Floor(lng.Value / .02) * .02 + .01, -180, 180), now.AddSeconds(65));
+    }
+
+    public HelpCoarseArea? GetHelperArea(Guid id, DateTimeOffset now) =>
+        _helperAreas.TryGetValue(id, out var area) && area.ExpiresAt > now ? area : null;
+
 
     public Entry? Get(Guid assignmentId) =>
         _entries.TryGetValue(assignmentId, out var entry) ? entry : null;
@@ -123,13 +169,13 @@ public sealed class HelpTrackingService(
 
     public static string Group(Guid assignmentId) => "helpme-tracking:" + assignmentId.ToString("D");
 
-    private sealed record Access(Guid HelperUserId, Guid RequesterUserId, AssignmentStatus Status);
+    private sealed record Access(Guid HelperUserId, Guid RequesterUserId, AssignmentStatus Status, HelpRequestStatus RequestStatus, bool LocationConsent);
 
     private async Task<Access?> LoadAsync(Guid assignmentId, CancellationToken ct) =>
         await (from assignment in db.HelpAssignments.AsNoTracking()
                join request in db.HelpRequests.AsNoTracking() on assignment.HelpRequestId equals request.Id
                where assignment.Id == assignmentId
-               select new Access(assignment.HelperUserId, request.RequesterUserId, assignment.Status))
+               select new Access(assignment.HelperUserId, request.RequesterUserId, assignment.Status, request.Status, request.LocationSharingConsent))
             .FirstOrDefaultAsync(ct);
 
     public async Task<HelpDestinationResponseDto> GetDestinationAsync(
@@ -154,6 +200,9 @@ public sealed class HelpTrackingService(
         // Anyone but the assigned helper gets the same answer as an unknown assignment.
         if (row is null || row.HelperUserId != userId) throw new HelpMeOperationException("NOT_FOUND");
 
+        var access = await LoadAsync(assignmentId, ct);
+        if (access is null || !await IsPairEligibleAsync(access, ct)) throw new HelpMeOperationException("NOT_FOUND");
+
         // Navigation ends at arrival, cancellation or completion: the point is no longer disclosed.
         var live = row.Status is AssignmentStatus.Assigned or AssignmentStatus.OnTheWay
                    && row.RequestStatus is HelpRequestStatus.Accepted or HelpRequestStatus.OnTheWay;
@@ -175,13 +224,55 @@ public sealed class HelpTrackingService(
         };
     }
 
+    private async Task<bool> IsPairEligibleAsync(Access access, CancellationToken ct)
+    {
+        if (await db.Blocks.AsNoTracking().AnyAsync(b =>
+            (b.BlockerId == access.HelperUserId && b.BlockedId == access.RequesterUserId) ||
+            (b.BlockerId == access.RequesterUserId && b.BlockedId == access.HelperUserId), ct)) return false;
+        if (await db.AccountRestrictions.AsNoTracking().AnyAsync(r => r.EndedAt == null &&
+            (r.UserId == access.HelperUserId || r.UserId == access.RequesterUserId), ct)) return false;
+        return await db.Users.AsNoTracking().CountAsync(u => u.IsActive &&
+            (u.UserId == access.HelperUserId || u.UserId == access.RequesterUserId), ct) == 2;
+    }
+
+    public async Task<HelpRequesterPosition?> RequesterPositionAsync(Guid userId, Guid assignmentId, CancellationToken ct)
+    {
+        var access = await LoadAsync(assignmentId, ct);
+        if (access is null || (access.HelperUserId != userId && access.RequesterUserId != userId))
+            throw new HelpMeOperationException("NOT_FOUND");
+        if (access.Status is not (AssignmentStatus.Assigned or AssignmentStatus.OnTheWay) ||
+            access.RequestStatus is not (HelpRequestStatus.Accepted or HelpRequestStatus.OnTheWay) || !access.LocationConsent ||
+            !await IsPairEligibleAsync(access, ct))
+        { store.SetRequester(assignmentId, null, clock.GetUtcNow()); return null; }
+        return store.GetRequester(assignmentId, clock.GetUtcNow());
+    }
+
+    public async Task SetRequesterPositionAsync(Guid userId, Guid assignmentId, HelpRequesterLocationUpdate update, CancellationToken ct)
+    {
+        var access = await LoadAsync(assignmentId, ct);
+        if (access is null || access.RequesterUserId != userId) throw new HelpMeOperationException("NOT_FOUND");
+        var now = clock.GetUtcNow();
+        if (!update.Enabled) { store.SetRequester(assignmentId, null, now); return; }
+        if (access.Status is not (AssignmentStatus.Assigned or AssignmentStatus.OnTheWay) ||
+            access.RequestStatus is not (HelpRequestStatus.Accepted or HelpRequestStatus.OnTheWay) || !access.LocationConsent ||
+            !await IsPairEligibleAsync(access, ct)) throw new HelpMeOperationException("INVALID_STATE");
+        if (update.Latitude is not double lat || !double.IsFinite(lat) || lat is < -90 or > 90 ||
+            update.Longitude is not double lng || !double.IsFinite(lng) || lng is < -180 or > 180 || (lat == 0 && lng == 0) ||
+            update.AccuracyMeters is not double accuracy || !double.IsFinite(accuracy) || accuracy is < 0 or > 100000 ||
+            update.CapturedAt is not DateTimeOffset captured || captured > now.AddSeconds(10) || captured < now.AddSeconds(-30))
+            throw new HelpMeOperationException("VALIDATION_FAILED");
+        store.SetRequester(assignmentId, new HelpRequesterPosition(lat, lng, accuracy, captured,
+            now.AddSeconds(25), update.AllowGoogleNavigation), now);
+    }
+
     public async Task<bool> CanFollowAsync(Guid userId, Guid assignmentId, CancellationToken ct)
     {
         var access = await LoadAsync(assignmentId, ct);
 
         return access is not null
             && access.Status == AssignmentStatus.OnTheWay
-            && (access.HelperUserId == userId || access.RequesterUserId == userId);
+            && (access.HelperUserId == userId || access.RequesterUserId == userId)
+            && await IsPairEligibleAsync(access, ct);
     }
 
     public async Task<HelpTrackingResponseDto> UpdateAsync(
@@ -195,7 +286,7 @@ public sealed class HelpTrackingService(
 
         // Tracking is on only while the helper is on the way. After Arrived, cancellation or closure
         // every update is rejected and the stored position is dropped.
-        if (access.Status != AssignmentStatus.OnTheWay)
+        if (access.Status != AssignmentStatus.OnTheWay || access.RequestStatus != HelpRequestStatus.OnTheWay || !await IsPairEligibleAsync(access, ct))
         {
             store.Clear(assignmentId);
             throw new HelpMeOperationException("INVALID_STATE",
@@ -227,7 +318,7 @@ public sealed class HelpTrackingService(
         if (access is null || (access.HelperUserId != userId && access.RequesterUserId != userId))
             throw new HelpMeOperationException("NOT_FOUND");
 
-        if (access.Status != AssignmentStatus.OnTheWay)
+        if (access.Status != AssignmentStatus.OnTheWay || access.RequestStatus != HelpRequestStatus.OnTheWay || !await IsPairEligibleAsync(access, ct))
         {
             // Arrived, cancelled or closed: sharing has stopped and no position is disclosed.
             store.Clear(assignmentId);
@@ -289,3 +380,5 @@ public sealed class HelpTrackingService(
         if (errors.Count > 0) throw new HelpMeOperationException("VALIDATION_FAILED", errors);
     }
 }
+
+
