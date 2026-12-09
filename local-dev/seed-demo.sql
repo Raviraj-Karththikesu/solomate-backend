@@ -113,12 +113,8 @@ DECLARE @accounts TABLE (Name nvarchar(150), Email nvarchar(256), Role nvarchar(
 INSERT @accounts VALUES
 (N'SoloMate Admin',  N'admin@solomate.test',          N'SystemAdministrator', NULL, NULL, NULL, NULL),
 (N'Lanka Tours Demo',N'provider@solomate.test',       N'ServiceProvider',     NULL, NULL, NULL, NULL),
-(N'Team Traveler',   N'traveler@solomate.test',       N'Traveler', N'LK', N'Colombo',    N'Team test account.',                                   N'Culture,Food,Nature'),
-(N'Aisha Perera',    N'demo.aisha@example.test',      N'Traveler', N'LK', N'Colombo',    N'Local who loves food trails and temple mornings.',     N'Food,Culture,History'),
-(N'Kasun Fernando',  N'demo.kasun@example.test',      N'Traveler', N'LK', N'Kandy',      N'Weekend hiker, always up for a sunrise climb.',        N'Hiking,Nature,Adventure'),
-(N'Maria Lopez',     N'demo.maria@example.test',      N'Traveler', N'ES', N'Madrid',     N'Solo traveller exploring Sri Lanka for three weeks.',  N'Beaches,Culture,Food'),
-(N'Liam Walker',     N'demo.liam@example.test',       N'Traveler', N'GB', N'Manchester', N'Photographer chasing wildlife and railway journeys.',  N'Wildlife,Nature,Adventure'),
-(N'Nimali Silva',    N'demo.nimali@example.test',     N'Traveler', N'LK', N'Galle',      N'Ex-guide who knows every corner of the south coast.',  N'History,Beaches,Culture');
+(N'Team Traveler',   N'traveler@solomate.test',       N'Traveler', N'LK', N'Colombo',    N'Team test account.',                                   N'Culture,Food,Nature');
+-- No invented travelers: Connect Me only shows people who registered and signed in themselves.
 
 INSERT Users (UserId, FullName, Email, PasswordHash, Role, IsEmailVerified, IsActive, CreatedAt, UpdatedAt)
 SELECT NEWID(), a.Name, a.Email, @hash, a.Role, 1, 1, SYSUTCDATETIME(), SYSUTCDATETIME()
@@ -142,9 +138,18 @@ JOIN Users u ON u.Email = a.Email
 CROSS APPLY STRING_SPLIT(a.Tags, ',') t
 JOIN Interests i ON i.Name = LTRIM(RTRIM(t.value)) AND i.IsActive = 1
 WHERE a.Role = N'Traveler' AND NOT EXISTS (SELECT 1 FROM UserInterests ui WHERE ui.UserId = u.UserId AND ui.InterestId = i.InterestId);
+-- Older seeds created invented travelers (demo.*@example.test). Retire them so Connect Me lists only
+-- real accounts: they can no longer sign in and are hidden from discovery and Near Me. Their rows stay
+-- (messages and audit history reference them); nothing else is deleted.
+UPDATE Users SET IsActive = 0, UpdatedAt = SYSUTCDATETIME()
+WHERE Email LIKE N'demo.%@example.test' AND IsActive = 1;
+UPDATE p SET DiscoveryEnabled = 0, NearMeEnabled = 0, UpdatedAtUtc = SYSUTCDATETIME()
+FROM DiscoveryPreferences p JOIN Users u ON u.UserId = p.UserId
+WHERE u.Email LIKE N'demo.%@example.test' AND (p.DiscoveryEnabled = 1 OR p.NearMeEnabled = 1);
 COMMIT;
 
 SELECT (SELECT COUNT(*) FROM Districts WHERE IsActive = 1) AS Districts,
        (SELECT COUNT(*) FROM Attractions WHERE IsActive = 1) AS Attractions,
        (SELECT COUNT(*) FROM Interests WHERE IsActive = 1) AS Interests,
-       (SELECT COUNT(*) FROM Users WHERE Email LIKE N'%@solomate.test' OR Email LIKE N'demo.%@example.test') AS DemoAccounts;
+       (SELECT COUNT(*) FROM Users WHERE Email LIKE N'%@solomate.test') AS DemoAccounts,
+       (SELECT COUNT(*) FROM Users WHERE Email LIKE N'demo.%@example.test' AND IsActive = 1) AS InventedTravelersStillActive;

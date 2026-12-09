@@ -139,14 +139,11 @@ profile next to ▶ and press **F5**. Swagger shows every module (about 140 APIs
 | `admin@solomate.test` | System administrator | Angular admin web |
 | `provider@solomate.test` | Service provider | Angular provider portal |
 | `traveler@solomate.test` | Traveler | Flutter app |
-| `demo.aisha@example.test` | Traveler | Connect Me / chat partner |
-| `demo.kasun@example.test` | Traveler | Connect Me / chat partner |
-| `demo.maria@example.test` | Traveler | Connect Me / chat partner |
-| `demo.liam@example.test` | Traveler | Connect Me / chat partner |
-| `demo.nimali@example.test` | Traveler | Connect Me / chat partner |
 
-These accounts exist only in your local database. Test two travelers at once (for Connect Me chat)
-by using a normal window and a private/incognito window.
+These accounts exist only in your local database. Connect Me has no invented travelers: it lists only
+people who registered and signed in. To test chat, register a second traveler (for example on a phone
+and on the emulator) and sign in with both. Re-running `seed-demo.sql` retires the old
+`demo.*@example.test` travelers in databases created by earlier versions.
 
 **Registration and password recovery** send separate expiring links. Open the latest email, confirm verification or choose a new password, then return to the app to sign in. For a local inbox, run the backend with `-Email Mailpit` and open http://localhost:8025.
 
