@@ -43,6 +43,21 @@ public class ProviderProfileConfiguration
         entity.Property(x => x.Description)
             .HasMaxLength(2000);
 
+        entity.Property(x => x.LocationLabel)
+            .HasMaxLength(200);
+
+        entity.Property(x => x.ContactEmail)
+            .HasMaxLength(256);
+
+        entity.Property(x => x.ContactPhone)
+            .IsUnicode(false)
+            .HasMaxLength(30);
+
+        entity.HasOne<ServiceCategory>()
+            .WithMany()
+            .HasForeignKey(x => x.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         entity.Property(x => x.Status)
             .IsUnicode(false)
             .HasMaxLength(20)

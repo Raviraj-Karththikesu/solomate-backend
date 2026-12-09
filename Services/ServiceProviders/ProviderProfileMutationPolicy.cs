@@ -16,7 +16,15 @@ internal static class ProviderProfileMutationPolicy
         string? currentStatus)
     {
         return CanUpdateFromStatus(currentStatus)
-            ? new[] { "businessName", "description" }
+            ? new[]
+            {
+                "businessName",
+                "description",
+                "categoryId",
+                "locationLabel",
+                "contactEmail",
+                "contactPhone"
+            }
             : Array.Empty<string>();
     }
 
