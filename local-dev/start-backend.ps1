@@ -80,7 +80,9 @@ $resendKeyFile = Join-Path $dir 'resend-api-key.txt'
 if (-not $Email) {
     $Email = if ($env:SENDGRID_API_KEY) { 'SendGrid' } elseif (Test-Path $gmailFile) { 'Gmail' } elseif (Test-Path $resendKeyFile) { 'Resend' } else { 'Mailpit' }
 }
-if (-not $env:Authentication__Email__PublicOrigin) { $env:Authentication__Email__PublicOrigin = 'https://localhost:7120' }
+# Verification and password-reset emails carry a 6-digit code the traveler types into the app.
+# Email links are opt-in: set Authentication__Email__PublicOrigin to an HTTPS origin the phone can
+# open (https://localhost only works in a browser on this PC, so it is not the default).
 if ($Email -eq 'SendGrid') {
     if (-not $env:SENDGRID_API_KEY -or -not $env:SENDGRID_FROM_EMAIL) { throw 'Set SENDGRID_API_KEY and SENDGRID_FROM_EMAIL (a verified sender).' }
     $env:Authentication__Email__Smtp__Host = 'smtp.sendgrid.net'
@@ -221,7 +223,9 @@ if ($SaveForVisualStudio) {
         Sort-Object Name | ForEach-Object { $settings[($_.Name -replace '__', ':')] = $_.Value }
     # The backend accepts the JWT signing key only from an environment variable (JwtSettings.cs).
     $settings.Remove('Jwt:SigningKey')
-    $settings['Authentication:Email:PublicOrigin'] = $env:Authentication__Email__PublicOrigin
+    if ($env:Authentication__Email__PublicOrigin) {
+        $settings['Authentication:Email:PublicOrigin'] = $env:Authentication__Email__PublicOrigin
+    }
     [Environment]::SetEnvironmentVariable('Jwt__SigningKey', $env:Jwt__SigningKey, 'User')
     $secretsDir = Join-Path $env:APPDATA "Microsoft\UserSecrets\$($match.Matches[0].Groups[1].Value)"
     New-Item -ItemType Directory -Force $secretsDir | Out-Null

@@ -150,7 +150,7 @@ by using a normal window and a private/incognito window.
 
 **Registration and password recovery** send separate expiring links. Open the latest email, confirm verification or choose a new password, then return to the app to sign in. For a local inbox, run the backend with `-Email Mailpit` and open http://localhost:8025.
 
-For SendGrid, set `SENDGRID_API_KEY` (Mail Send permission) and `SENDGRID_FROM_EMAIL` (verified sender) in the backend environment. Set `Authentication__Email__PublicOrigin` to the trusted HTTPS origin reachable from the device opening the email. The local default is `https://localhost:7120`. Run `local-dev/start-backend.ps1 -Email SendGrid`. Keep credentials on the backend. Each server instance handling links must share persistent ASP.NET Core Data Protection keys. Disable SendGrid click tracking for authentication mail.
+For SendGrid, set `SENDGRID_API_KEY` (Mail Send permission) and `SENDGRID_FROM_EMAIL` (verified sender) in the backend environment. By default every email carries a 6-digit code that the traveler types into the app. To send links instead, set `Authentication__Email__PublicOrigin` to a trusted HTTPS origin reachable from the device opening the email (not `https://localhost:7120`, which a phone cannot open). Run `local-dev/start-backend.ps1 -Email SendGrid`. Keep credentials on the backend. Each server instance handling links must share persistent ASP.NET Core Data Protection keys. Disable SendGrid click tracking for authentication mail.
 
 ## 6. Angular admin / provider web (optional)
 
