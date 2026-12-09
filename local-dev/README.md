@@ -194,6 +194,27 @@ Restart the matching script after adding a key. The Android key is restricted to
 fingerprints: send yours (`cd solomate-flutter\android; .\gradlew signingReport`, "SHA1" of the debug
 variant) to the lead so it can be added in Google Cloud; until then Android maps fall back to OpenStreetMap.
 
+## 9. Free Azure demo deployment (optional)
+
+The backend can run on the free Azure App Service plan against a free Azure SQL Database.
+JWT and the modules are still approved only for Development, so the hosted app runs in
+Development mode; `HostedDeployment__SqlServer` (see `Configurations/HostedDatabase.cs`)
+lets the module guards accept that **one** Azure SQL server, with SQL login over verified
+TLS. The database name, database identity GUID and migration-history checks are unchanged,
+and without the setting nothing changes locally.
+
+`azure-hosted-settings.ps1` builds every setting. It reads the SQL login from
+`%USERPROFILE%\.solomate\azure-sql.txt` (`server=`, `user=`, `password=`) and generates the
+signing keys once into `%USERPROFILE%\.solomate\azure-app-keys.txt`; neither file is committed.
+
+```powershell
+$s = & local-dev\azure-hosted-settings.ps1 -PublicOrigin https://<app>.azurewebsites.net `
+    -FilesRoot 'D:\home\data\solomate' -CorsOrigins @('https://<admin-site>')
+```
+
+Demo only: the demo accounts use the public password above, so change or disable them
+before sharing a hosted link.
+
 ## Troubleshooting
 
 | Problem | Fix |

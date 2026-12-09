@@ -77,6 +77,10 @@ var jwtEnabled = builder.Configuration.GetValue<bool>("Jwt:Enabled");
 var localRuntimeDatabase = Solo_Mate_backend.Configurations.LocalRuntimeDatabase.Resolve(
     builder.Configuration, builder.Environment.IsDevelopment());
 
+// Development-only opt-in hosted database (see HostedDatabase); unset by default.
+Solo_Mate_backend.Configurations.HostedDatabase.Configure(
+    builder.Configuration, builder.Environment.IsDevelopment());
+
 if (jwtEnabled)
 {
     if (!builder.Environment.IsDevelopment())
@@ -309,15 +313,11 @@ if (profileDemoEnabled)
             ?? throw new InvalidOperationException(
                 "Demo database connection is missing."));
 
-    if (!string.Equals(
-            demoConnection.DataSource,
-            @"(localdb)\MSSQLLocalDB",
-            StringComparison.OrdinalIgnoreCase) ||
+    if (!Solo_Mate_backend.Configurations.HostedDatabase.IsApprovedTarget(demoConnection) ||
         !string.Equals(
             demoConnection.InitialCatalog,
             localRuntimeDatabase ?? "SoloMateDb_ProfileIntegration_e31526b_Recovery",
             StringComparison.OrdinalIgnoreCase) ||
-        !demoConnection.IntegratedSecurity ||
         !string.IsNullOrEmpty(demoConnection.AttachDBFilename))
     {
         throw new InvalidOperationException(
