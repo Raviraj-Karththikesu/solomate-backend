@@ -258,6 +258,16 @@ if (builder.Configuration.GetValue<bool>("Notifications:ApiEnabled"))
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    // Nested response types (NearMeService.State, TripMatchService.State) share a short name;
+    // prefix them with their declaring type. Every other schema id stays the default one.
+    var defaultSchemaId = new Swashbuckle.AspNetCore.SwaggerGen.SchemaGeneratorOptions().SchemaIdSelector;
+    options.CustomSchemaIds(type => type.IsNested && !type.IsGenericType && type.DeclaringType is not null
+        ? type.DeclaringType.Name + type.Name
+        : defaultSchemaId(type));
+    // PUT me/profile/photo has a multipart action and a JSON action (chosen by Content-Type);
+    // OpenAPI allows one operation per method and path, so document the first.
+    options.ResolveConflictingActions(descriptions => descriptions.First());
+
     if (connectMeEnabled)
     {
         options.AddSecurityDefinition(

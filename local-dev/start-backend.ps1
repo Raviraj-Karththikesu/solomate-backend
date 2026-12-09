@@ -185,12 +185,16 @@ $env:ServiceProviders__Uploads__MaxMediaPerListing = '10'
 $env:ServiceProviders__Uploads__RequireMalwareScan = 'false'
 # Development-only local disk for uploaded files (outside the repository).
 $env:ServiceProviders__Uploads__LocalDirectory = Join-Path $dir 'provider-files'
+# Development-only local disk for traveler profile pictures (api/v1/me/profile/photo).
+$env:ProfilePhotos__LocalDirectory = Join-Path $dir 'profile-photos'
 $mapsKeyFile = Join-Path $dir 'google-maps-key.txt'
 if (Test-Path $mapsKeyFile) {
     $env:GoogleMaps__ApiKey = (Get-Content $mapsKeyFile -Raw).Trim()
     $env:GoogleMaps__Routes__Enabled = 'true'
     $env:GoogleMaps__Places__Enabled = 'true'
     $env:GoogleMaps__IPv4Only = 'true'
+    # Connect Me: directions to an accepted meeting point.
+    $env:ConnectMe__MeetingRoutes__Enabled = 'true'
     Write-Host 'Google Maps routing and place discovery: ON'
 } else {
     Write-Host 'Google Maps routing and place discovery: OFF (optional: %USERPROFILE%\.solomate\google-maps-key.txt)'

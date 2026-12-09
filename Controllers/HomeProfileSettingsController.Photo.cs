@@ -101,7 +101,9 @@ public sealed partial class HomeProfileSettingsController
         catch (IOException) { return NoContent(); }
     }
 
+    // JSON base64 upload (profile avatar). Multipart uploads to the same path go to MediaController.
     [HttpPut("profile/photo")]
+    [Consumes("application/json")]
     [RequestSizeLimit(750_000)]
     public async Task<IActionResult> UploadPhoto([FromBody] PhotoUpload upload,
         [FromServices] AppDbContext db, [FromServices] IWebHostEnvironment host,

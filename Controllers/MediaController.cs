@@ -28,7 +28,9 @@ public sealed class MediaController(IMediaService media) : ControllerBase
             return Ok(new { photoUrl = url });
         });
 
-    [HttpDelete("me/profile/photo")]
+    // DELETE me/profile/photo belongs to HomeProfileSettingsController (profile avatar), so this
+    // removal of the uploaded media photo has its own path; two actions on one route are ambiguous.
+    [HttpDelete("me/profile/photo/upload")]
     [Authorize(Roles = AuthConstants.Roles.Traveler)]
     public Task<IActionResult> RemoveProfilePhoto(CancellationToken ct) =>
         Run(async () =>
