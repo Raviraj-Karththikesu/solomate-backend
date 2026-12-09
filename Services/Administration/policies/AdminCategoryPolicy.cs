@@ -4,12 +4,21 @@ namespace Solo_Mate_backend.Services.Administration.Policies;
 
 public sealed class AdminCategoryPolicy
 {
+    /// <summary>
+    /// Listing "*" in Administration:ApprovedCategorySlugs lets administrators
+    /// activate any category they create. A safety rule still blocks it.
+    /// </summary>
+    public const string AnySlug = "*";
+
     private readonly HashSet<string> approvedSlugs;
+    private readonly bool anySlug;
 
     public AdminCategoryPolicy(IEnumerable<string> slugs)
     {
+        var list = slugs.ToArray();
+        anySlug = list.Contains(AnySlug, StringComparer.Ordinal);
         approvedSlugs = new HashSet<string>(
-            slugs.Where(IsValidSlug), StringComparer.Ordinal);
+            list.Where(IsValidSlug), StringComparer.Ordinal);
     }
 
     public static bool IsValidName(string? name) =>
@@ -27,5 +36,6 @@ public sealed class AdminCategoryPolicy
 
     public bool CanActivate(string slug, string? safetyRuleCode) =>
         safetyRuleCode is null &&
-        approvedSlugs.Contains(slug);
+        IsValidSlug(slug) &&
+        (anySlug || approvedSlugs.Contains(slug));
 }

@@ -19,12 +19,7 @@ public sealed class AdminDashboardService
     public async Task<DashboardSummaryDto> GetSummaryAsync(
         CancellationToken cancellationToken = default)
     {
-        var totalUsers = await _repository
-            .CountUsersAsync(cancellationToken);
-
-        return new DashboardSummaryDto
-        {
-            TotalUsers = totalUsers
-        };
+        return await _repository
+            .GetSummaryAsync(cancellationToken);
     }
 }
