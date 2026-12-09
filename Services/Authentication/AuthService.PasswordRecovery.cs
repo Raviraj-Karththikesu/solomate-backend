@@ -118,8 +118,8 @@ public sealed partial class AuthService
 
         if (delivery.OtpCode is not null)
         {
-            await _emailService.SendPasswordRecoveryOtpAsync(
-                delivery.Email,
+            await _emailService.SendChallengeAsync(
+                true, delivery.Response.ChallengeId, delivery.Email,
                 delivery.OtpCode,
                 delivery.ExpiresAt,
                 cancellationToken);

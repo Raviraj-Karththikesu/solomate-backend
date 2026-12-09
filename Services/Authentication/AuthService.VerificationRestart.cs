@@ -98,8 +98,8 @@ public sealed partial class AuthService
 
         if (delivery.OtpCode is not null)
         {
-            await _emailService.SendEmailVerificationOtpAsync(
-                delivery.Email,
+            await _emailService.SendChallengeAsync(
+                false, delivery.Response.ChallengeId, delivery.Email,
                 delivery.OtpCode,
                 delivery.Response.ExpiresAt,
                 cancellationToken);

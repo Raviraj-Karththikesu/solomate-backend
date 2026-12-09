@@ -148,9 +148,9 @@ profile next to ▶ and press **F5**. Swagger shows every module (about 140 APIs
 These accounts exist only in your local database. Test two travelers at once (for Connect Me chat)
 by using a normal window and a private/incognito window.
 
-**Registering your own account:** with the team keys unlocked (section 2a) the 6-digit code is
-emailed to the address you register with. Without them it appears in Mailpit at
-**http://localhost:8025** (start-backend.ps1 starts Mailpit for you).
+**Registration and password recovery** send separate expiring links. Open the latest email, confirm verification or choose a new password, then return to the app to sign in. For a local inbox, run the backend with `-Email Mailpit` and open http://localhost:8025.
+
+For SendGrid, set `SENDGRID_API_KEY` (Mail Send permission) and `SENDGRID_FROM_EMAIL` (verified sender) in the backend environment. Set `Authentication__Email__PublicOrigin` to the trusted HTTPS origin reachable from the device opening the email. The local default is `https://localhost:7120`. Run `local-dev/start-backend.ps1 -Email SendGrid`. Keep credentials on the backend. Each server instance handling links must share persistent ASP.NET Core Data Protection keys. Disable SendGrid click tracking for authentication mail.
 
 ## 6. Angular admin / provider web (optional)
 
@@ -163,7 +163,7 @@ npm start
 Open http://localhost:4200 and sign in as `admin@solomate.test` or `provider@solomate.test`.
 
 **New service provider:** on http://localhost:4200/service-provider/login click **Create a
-service provider account**, then enter the 6-digit code from Mailpit (http://localhost:8025).
+service provider account**, then open the verification link from your inbox and confirm. Sign in with the verified account.
 You land on the provider dashboard. Fill in the business profile and submit it, then sign in as
 admin to approve it.
 

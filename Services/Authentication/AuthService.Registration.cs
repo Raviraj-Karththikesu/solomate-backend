@@ -196,8 +196,8 @@ public sealed partial class AuthService
             throw AuthServiceException.InvalidRequest();
         }
 
-        await _emailService.SendEmailVerificationOtpAsync(
-            registration.Email,
+        await _emailService.SendChallengeAsync(
+            false, registration.Response.ChallengeId, registration.Email,
             registration.OtpCode,
             registration.ExpiresAt,
             cancellationToken);

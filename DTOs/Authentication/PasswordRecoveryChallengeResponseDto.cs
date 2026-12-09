@@ -2,6 +2,8 @@
 
 public sealed class PasswordRecoveryChallengeResponseDto
 {
+    public bool UsesEmailLink { get; set; }
+
     public required Guid ChallengeId { get; init; }
 
     public required DateTime ExpiresAt { get; init; }

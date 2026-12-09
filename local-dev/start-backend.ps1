@@ -21,7 +21,7 @@
 # Run it again after a git pull with new migrations, or when keys change.
 param(
     [string]$Database = 'SoloMate_Local',
-    [ValidateSet('', 'Gmail', 'Resend', 'Mailpit')][string]$Email = '',
+    [ValidateSet('', 'SendGrid', 'Gmail', 'Resend', 'Mailpit')][string]$Email = '',
     [switch]$SaveForVisualStudio
 )
 
@@ -78,9 +78,19 @@ $env:Authentication__PasswordBlocklistPath = $blocklist
 $gmailFile = Join-Path $dir 'gmail-smtp.xml'
 $resendKeyFile = Join-Path $dir 'resend-api-key.txt'
 if (-not $Email) {
-    $Email = if (Test-Path $gmailFile) { 'Gmail' } elseif (Test-Path $resendKeyFile) { 'Resend' } else { 'Mailpit' }
+    $Email = if ($env:SENDGRID_API_KEY) { 'SendGrid' } elseif (Test-Path $gmailFile) { 'Gmail' } elseif (Test-Path $resendKeyFile) { 'Resend' } else { 'Mailpit' }
 }
-if ($Email -eq 'Gmail') {
+if (-not $env:Authentication__Email__PublicOrigin) { $env:Authentication__Email__PublicOrigin = 'https://localhost:7120' }
+if ($Email -eq 'SendGrid') {
+    if (-not $env:SENDGRID_API_KEY -or -not $env:SENDGRID_FROM_EMAIL) { throw 'Set SENDGRID_API_KEY and SENDGRID_FROM_EMAIL (a verified sender).' }
+    $env:Authentication__Email__Smtp__Host = 'smtp.sendgrid.net'
+    $env:Authentication__Email__Smtp__Port = '587'
+    $env:Authentication__Email__Smtp__EnableSsl = 'true'
+    $env:Authentication__Email__Smtp__UserName = 'apikey'
+    $env:Authentication__Email__Smtp__Password = $env:SENDGRID_API_KEY
+    $env:Authentication__Email__Smtp__FromAddress = $env:SENDGRID_FROM_EMAIL
+    $env:Authentication__Email__Smtp__FromName = 'SoloMate'
+} elseif ($Email -eq 'Gmail') {
     if (-not (Test-Path $gmailFile)) { throw "Missing $gmailFile. See the Get-Credential command at the top of this script." }
     $gmail = Import-Clixml $gmailFile
     $env:Authentication__Email__Smtp__Host = 'smtp.gmail.com'
@@ -205,6 +215,7 @@ if ($SaveForVisualStudio) {
         Sort-Object Name | ForEach-Object { $settings[($_.Name -replace '__', ':')] = $_.Value }
     # The backend accepts the JWT signing key only from an environment variable (JwtSettings.cs).
     $settings.Remove('Jwt:SigningKey')
+    $settings['Authentication:Email:PublicOrigin'] = $env:Authentication__Email__PublicOrigin
     [Environment]::SetEnvironmentVariable('Jwt__SigningKey', $env:Jwt__SigningKey, 'User')
     $secretsDir = Join-Path $env:APPDATA "Microsoft\UserSecrets\$($match.Matches[0].Groups[1].Value)"
     New-Item -ItemType Directory -Force $secretsDir | Out-Null

@@ -184,16 +184,16 @@ public sealed partial class AuthService
         if (delivery.Purpose ==
             AuthConstants.Purposes.EmailVerification)
         {
-            await _emailService.SendEmailVerificationOtpAsync(
-                delivery.Email,
+            await _emailService.SendChallengeAsync(
+                false, delivery.Response.ChallengeId, delivery.Email,
                 delivery.OtpCode,
                 delivery.Response.ExpiresAt,
                 cancellationToken);
         }
         else
         {
-            await _emailService.SendPasswordRecoveryOtpAsync(
-                delivery.Email,
+            await _emailService.SendChallengeAsync(
+                true, delivery.Response.ChallengeId, delivery.Email,
                 delivery.OtpCode,
                 delivery.Response.ExpiresAt,
                 cancellationToken);

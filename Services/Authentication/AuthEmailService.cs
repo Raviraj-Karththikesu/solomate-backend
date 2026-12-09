@@ -6,12 +6,31 @@ public sealed class AuthEmailService : IAuthEmailService
 {
     private readonly IEmailDeliveryService _emailDeliveryService;
 
+    private readonly AccountEmailLinks? _links;
+
     public AuthEmailService(
-        IEmailDeliveryService emailDeliveryService)
+        IEmailDeliveryService emailDeliveryService, AccountEmailLinks? links = null)
     {
+        _links = links;
         _emailDeliveryService = emailDeliveryService
             ?? throw new ArgumentNullException(
                 nameof(emailDeliveryService));
+    }
+
+    public Task SendChallengeAsync(bool recovery, Guid challengeId, string email, string code,
+        DateTime expiry, CancellationToken cancellationToken)
+    {
+        if (_links is null)
+            return recovery ? SendPasswordRecoveryOtpAsync(email, code, expiry, cancellationToken)
+                            : SendEmailVerificationOtpAsync(email, code, expiry, cancellationToken);
+        var action = recovery ? "Reset your password" : "Verify your email";
+        var link = _links.Create(recovery, challengeId, code, expiry);
+        return _emailDeliveryService.SendAsync(new EmailDeliveryMessage
+        {
+            RecipientEmail = email,
+            Subject = $"SoloMate - {action}",
+            Body = $"{action}:\n\n{link}\n\nExpires at {expiry:u}. If you did not request this, ignore this email."
+        }, cancellationToken);
     }
 
     public Task SendEmailVerificationOtpAsync(

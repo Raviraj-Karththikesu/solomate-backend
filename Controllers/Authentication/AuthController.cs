@@ -25,6 +25,30 @@ public sealed class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [HttpGet("email-link/{actionName:regex(^(verify|recover)$)}")]
+    public IActionResult EmailLinkPage()
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        return Content(AccountEmailPage.Html, "text/html; charset=utf-8");
+    }
+
+    [AllowAnonymous]
+    [HttpPost("email-link/{actionName:regex(^(verify|recover)$)}")]
+    public async Task<IActionResult> ConfirmEmailLink(string actionName, [FromBody] string token, CancellationToken cancellationToken)
+    {
+        var links = HttpContext.RequestServices.GetService<AccountEmailLinks>();
+        if (links is null || string.IsNullOrWhiteSpace(token) || token.Length > 4096) return BadRequest();
+        VerifyOtpRequestDto challenge;
+        try { challenge = links.Read(actionName, token); }
+        catch (System.Security.Cryptography.CryptographicException) { return BadRequest(); }
+        if (actionName == "recover")
+            return await ExecuteAsync(() => _authService.VerifyPasswordRecoveryOtpAsync(challenge, cancellationToken));
+        return await ExecuteAsync(() => _authService.VerifyEmailAsync(challenge, cancellationToken));
+    }
+
+    [AllowAnonymous]
     [HttpPost("register")]
     [ProducesResponseType(typeof(OtpChallengeResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -174,6 +198,10 @@ public sealed class AuthController : ControllerBase
         {
             var result = await operation();
             Response.Headers["Cache-Control"] = "no-store";
+            if (result is OtpChallengeResponseDto otp)
+                otp.UsesEmailLink = HttpContext.RequestServices?.GetService<AccountEmailLinks>() is not null;
+            if (result is PasswordRecoveryChallengeResponseDto recovery)
+                recovery.UsesEmailLink = HttpContext.RequestServices?.GetService<AccountEmailLinks>() is not null;
             return Ok(result);
         }
         catch (AuthServiceException exception)

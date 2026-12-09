@@ -24,6 +24,17 @@ public static class AuthenticationApiRegistration
 
         var section = configuration.GetSection(Section);
 
+        if (section["Email:PublicOrigin"] is { Length: > 0 } address)
+        {
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var origin) ||
+                origin.Scheme != Uri.UriSchemeHttps || origin.PathAndQuery != "/" ||
+                origin.UserInfo.Length != 0 || origin.Fragment.Length != 0)
+                throw new InvalidOperationException("Email PublicOrigin must be an HTTPS origin.");
+            services.AddDataProtection();
+            services.AddSingleton(sp => new AccountEmailLinks(origin,
+                sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>()));
+        }
+
         var otpKey = ReadOtpKey(section["Otp:SecretKeyBase64"]);
         var blocklist = ReadBlocklist(section["PasswordBlocklistPath"]);
         var rateLimits = ReadRateLimits(section.GetSection("RateLimits"));
