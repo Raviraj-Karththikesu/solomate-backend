@@ -14,7 +14,8 @@ public sealed class AdministrationDatabaseGuard
         "20261122143826_HelpMeFoundation", "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
         "20261202163511_MessagesAllowTripShare",
-        "20261202170130_ProviderListingsLinkAttraction"
+        "20261202170130_ProviderListingsLinkAttraction",
+        "20261203220000_TripPlanningGoogleReferences"
     ];
 
     private readonly string dataSource;
@@ -42,7 +43,7 @@ public sealed class AdministrationDatabaseGuard
     }
 
     private static InvalidOperationException Rejected() =>
-        new("Administration requires the approved isolated SQL Server database and exact Release 08 migration history.");
+        new("Administration requires the approved isolated SQL Server database and exact approved migration history.");
 
     public void ValidateConnection(string connectionString)
     {

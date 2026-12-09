@@ -27,7 +27,8 @@ public sealed class ProviderDatabaseGuard
         "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
         "20261202163511_MessagesAllowTripShare",
-        "20261202170130_ProviderListingsLinkAttraction"
+        "20261202170130_ProviderListingsLinkAttraction",
+        "20261203220000_TripPlanningGoogleReferences"
     };
 
     private readonly string _approvedDatabaseName;
@@ -89,7 +90,7 @@ public sealed class ProviderDatabaseGuard
     private static InvalidOperationException Rejected()
     {
         return new InvalidOperationException(
-            "Service Providers require the approved isolated database and exact Release 08 migration history.");
+            "Service Providers require the approved isolated database and exact approved migration history.");
     }
 
     public void ValidateConnection(string connectionString)

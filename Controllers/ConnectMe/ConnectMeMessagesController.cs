@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Solo_Mate_backend.DTOs.ConnectMe;
 using Solo_Mate_backend.Interfaces.Services.ConnectMe;
 using Solo_Mate_backend.Services.Authentication;
@@ -88,6 +90,155 @@ public sealed class ConnectMeMessagesController(
         CancellationToken ct) =>
         service.GetMessagesAsync(
             Actor, connectionId, request, ct);
+
+    // Resolve only the provider references present in an authorized shared message.
+    // No private trip lookup and no persistence of Google content.
+    [HttpGet("connections/{connectionId:guid}/shared-trip/{sequence:long}")]
+    public async Task<IActionResult> SharedTripPlaces(Guid connectionId, long sequence,
+        [FromServices] Solo_Mate_backend.Data.AppDbContext db, CancellationToken ct)
+    {
+        if (sequence <= 0) return NotFound();
+        var page = await service.GetMessagesAsync(Actor, connectionId,
+            new MessageHistoryRequestDto { AfterSequence = sequence - 1, Limit = 1 }, ct);
+        var message = page.Messages.SingleOrDefault(m => m.Sequence == sequence &&
+            !m.IsDeleted && m.Kind == "TripShare" && m.TripShare != null);
+        if (message?.TripShare is null) return NotFound();
+        var ids = message.TripShare.Days.SelectMany(d => d.Places)
+            .Where(p => p.Name == "Google Maps place reference")
+            .Select(p => p.AttractionId).Distinct().ToArray();
+        var references = await db.Attractions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => ids.Contains(a.AttractionId) && a.GooglePlaceId != null)
+            .Select(a => new { a.AttractionId, a.GooglePlaceId }).ToListAsync(ct);
+        var provider = HttpContext.RequestServices.GetService<Solo_Mate_backend.Interfaces.Services.IPlaceDetailsProvider>();
+        using var limiter = new SemaphoreSlim(4);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(20));
+        var results = await Task.WhenAll(references.Select(async reference =>
+        {
+            var placeId = reference.GooglePlaceId!;
+            string name = "";
+            IReadOnlyList<Solo_Mate_backend.Interfaces.Services.PlaceAttribution> attributions =
+                Array.Empty<Solo_Mate_backend.Interfaces.Services.PlaceAttribution>();
+            if (provider != null)
+            {
+                try
+                {
+                    await limiter.WaitAsync(budget.Token);
+                    try
+                    {
+                        var place = await provider.GetPlaceAsync(placeId, budget.Token);
+                        if (place.Status == "Available" && place.PlaceId == placeId)
+                        {
+                            name = place.DisplayName ?? "";
+                            attributions = place.Attributions;
+                        }
+                    }
+                    finally { limiter.Release(); }
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                catch (HttpRequestException) { }
+                catch (System.ComponentModel.DataAnnotations.ValidationException) { }
+            }
+            return new { reference.AttractionId, PlaceId = placeId, Name = name, Attributions = attributions };
+        }));
+        return Ok(new { Places = results });
+    }
+
+    // Import only an itinerary that the authenticated recipient can read in chat.
+    // The ordinary trip writer creates fresh trip/day/stop identities and Pending statuses.
+    [HttpPost("connections/{connectionId:guid}/shared-trip/{sequence:long}/save")]
+    public async Task<IActionResult> SaveSharedTrip(Guid connectionId, long sequence,
+        [FromBody] SaveSharedTripRequest request,
+        [FromServices] Solo_Mate_backend.Data.AppDbContext db,
+        [FromServices] Solo_Mate_backend.Interfaces.Services.ITripPlanningCaller caller,
+        [FromServices] Solo_Mate_backend.Interfaces.Repositories.ITripWriteRepository writer,
+        CancellationToken ct)
+    {
+        var actor = Actor;
+        if (await caller.ResolveTravelerUserIdAsync(User, ct) != actor) return Forbid();
+        if (sequence <= 0) return NotFound();
+        var page = await service.GetMessagesAsync(actor, connectionId,
+            new MessageHistoryRequestDto { AfterSequence = sequence - 1, Limit = 1 }, ct);
+        var message = page.Messages.SingleOrDefault(m => m.Sequence == sequence &&
+            m.SenderId != actor && !m.IsDeleted && m.Kind == "TripShare" && m.TripShare != null);
+        if (message?.TripShare is not { } snapshot) return NotFound();
+        try
+        {
+            var start = request.StartDate ?? snapshot.StartDate;
+            var duration = snapshot.EndDate.DayNumber - snapshot.StartDate.DayNumber + 1;
+            if (duration < 1 || duration > 7 || start > DateOnly.MaxValue.AddDays(-duration))
+                return Problem(statusCode: 400, title: "Invalid shared trip dates.");
+            var end = start.AddDays(duration - 1);
+            Solo_Mate_backend.Services.TripPlanning.TripDateRules.ValidateNewTripStart(start);
+            var districts = await db.Districts.AsNoTracking()
+                .Where(d => d.IsActive && d.Name == snapshot.DistrictName).ToListAsync(ct);
+            if (districts.Count != 1) return Problem(statusCode: 422, title: "The shared district is unavailable.");
+            var district = districts[0];
+            var publicName = district.Name.Trim().ToLowerInvariant() switch
+            {
+                "colombo" => "Colombo Fort", "galle" => "Galle Fort", "kandy" => "Kandy city",
+                "digamadulla" => "Ampara", "killinochchi" => "Kilinochchi", "moneragala" => "Monaragala",
+                "mullaittivu" => "Mullaitivu", "nuwara-eliya" => "Nuwara Eliya",
+                "ratnapure" => "Ratnapura", "kegalla" => "Kegalle", _ => district.Name
+            };
+            var anchors = await db.Locations.AsNoTracking().Where(l => l.IsActive &&
+                l.DistrictId == district.DistrictId).OrderBy(l => l.LocationId).ToListAsync(ct);
+            var anchor = anchors.FirstOrDefault(l => string.Equals(l.Name, publicName, StringComparison.OrdinalIgnoreCase))
+                ?? anchors.FirstOrDefault(l => l.Name.Contains("center", StringComparison.OrdinalIgnoreCase) ||
+                    l.Name.Contains("centre", StringComparison.OrdinalIgnoreCase)) ?? anchors.FirstOrDefault();
+            if (anchor is null) return Problem(statusCode: 422, title: "No public starting point is available for this district.");
+            var ids = snapshot.Days.SelectMany(d => d.Places).Select(p => p.AttractionId).ToArray();
+            if (ids.Length == 0 || ids.Length != snapshot.PlaceCount || ids.Distinct().Count() != ids.Length)
+                return Problem(statusCode: 422, title: "The shared itinerary is incomplete.");
+            var attractions = await db.Attractions.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => ids.Contains(a.AttractionId) && a.IsActive &&
+                    db.Districts.Any(d => d.DistrictId == a.DistrictId && d.IsActive)).ToDictionaryAsync(a => a.AttractionId, ct);
+            if (attractions.Count != ids.Length) return Problem(statusCode: 422, title: "One or more shared places are no longer available.");
+            var days = new List<Solo_Mate_backend.Services.TripPlanning.TripWriteDay>();
+            var schedule = new List<Solo_Mate_backend.Services.TripPlanning.TripWriteDaySchedule>();
+            var offset = TimeSpan.FromMinutes(330);
+            var dateShift = start.DayNumber - snapshot.StartDate.DayNumber;
+            foreach (var day in snapshot.Days.OrderBy(d => d.DayNumber))
+            {
+                if (day.DayNumber < 1 || day.DayNumber > duration ||
+                    day.Date != snapshot.StartDate.AddDays(day.DayNumber - 1))
+                    return Problem(statusCode: 422, title: "Invalid shared itinerary day.");
+                if (day.Places.Count == 0) continue; // normal writer stores only non-empty days
+                var stops = new List<Solo_Mate_backend.Services.TripPlanning.TripWriteStop>();
+                var times = new List<Solo_Mate_backend.Services.TripPlanning.TripWriteStopSchedule>();
+                foreach (var place in day.Places)
+                {
+                    if (place.PlannedArrivalUtc is not DateTimeOffset arrival || place.VisitMinutes <= 0)
+                        return Problem(statusCode: 422, title: "The shared itinerary has missing visit times.");
+                    var attraction = attractions[place.AttractionId];
+                    var shifted = arrival.AddDays(dateShift).ToUniversalTime();
+                    stops.Add(new(place.AttractionId, stops.Count + 1, place.VisitMinutes, null, attraction.GooglePlaceId));
+                    times.Add(new(place.AttractionId, shifted, shifted.AddMinutes(place.VisitMinutes)));
+                }
+                days.Add(new(day.DayNumber, start.AddDays(day.DayNumber - 1), stops));
+                // Use the copied first arrival as the earliest possible day start, capped at the standard 08:00.
+                var first = TimeOnly.FromDateTime(times[0].PlannedArrivalUtc!.Value.ToOffset(offset).DateTime);
+                var dailyStart = new TimeOnly(8, 0);
+                schedule.Add(new(day.DayNumber, first < dailyStart ? first : dailyStart, times));
+            }
+            var point = new Solo_Mate_backend.Services.TripPlanning.TripWriteLocation(anchor.Latitude, anchor.Longitude, "manual");
+            var plan = new Solo_Mate_backend.Services.TripPlanning.TripWritePlan(snapshot.Title,
+                district.DistrictId, point, point, start, end, "DRIVE", Array.Empty<Guid>(), days, null);
+            var result = await writer.CreateAsync(actor, plan, schedule, ct);
+            if (result.Outcome != Solo_Mate_backend.Interfaces.Repositories.TripWriteOutcome.Success || result.TripId is not Guid tripId)
+                return Problem(statusCode: 409, title: "The shared trip could not be saved.");
+            return StatusCode(201, new { TripId = tripId });
+        }
+        catch (System.ComponentModel.DataAnnotations.ValidationException error)
+        {
+            return Problem(statusCode: 422, title: error.Message);
+        }
+    }
+
+    public sealed class SaveSharedTripRequest
+    {
+        public DateOnly? StartDate { get; init; }
+    }
 
     [HttpPost("messages")]
     public async Task<MessageResponseDto> Send(

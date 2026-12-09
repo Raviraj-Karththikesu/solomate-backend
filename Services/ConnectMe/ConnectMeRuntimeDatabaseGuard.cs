@@ -24,7 +24,8 @@ public static class ConnectMeRuntimeDatabaseGuard
         "20261122162030_AccountRestrictionFoundation",
         "20261202022824_HelpAssignmentsAllowReassignment",
         "20261202163511_MessagesAllowTripShare",
-        "20261202170130_ProviderListingsLinkAttraction"
+        "20261202170130_ProviderListingsLinkAttraction",
+        "20261203220000_TripPlanningGoogleReferences"
     ];
 
     public static async Task VerifyAsync(
@@ -103,7 +104,7 @@ public static class ConnectMeRuntimeDatabaseGuard
                     expected, StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
-                    "Connect Me Release 08 migration inventory mismatch.");
+                    "Connect Me approved migration inventory mismatch.");
             }
 
             if ((await db.Database.GetPendingMigrationsAsync(

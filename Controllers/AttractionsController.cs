@@ -130,6 +130,21 @@ public sealed class AttractionsController : ControllerBase
         return Ok(new { places, result.NextPageToken, providerCount = result.Places.Count(), matchedCount = places.Length });
     }
 
+    // Home's live nationwide recommendations; no device GPS or client key.
+    [HttpGet("popular")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Popular(CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+        var userId = await _caller.ResolveTravelerUserIdAsync(User, cancellationToken);
+        if (!userId.HasValue || userId.Value == Guid.Empty) return Forbid();
+        if (HttpContext.RequestServices.GetService<IPlaceDetailsProvider>() is not GooglePlacesService provider)
+            return StatusCode(503, new { message = "Google Places is not enabled." });
+        var places = await provider.SearchPopularAsync(cancellationToken);
+        if (places is null) return StatusCode(503, new { message = "Popular destinations are unavailable." });
+        return Ok(new { places });
+    }
+
     [HttpGet("discover/photo")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> DiscoveryPhoto([FromQuery] string name, CancellationToken cancellationToken)

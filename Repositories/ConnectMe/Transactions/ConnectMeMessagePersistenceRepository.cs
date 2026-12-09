@@ -417,7 +417,7 @@ public sealed class ConnectMeMessagePersistenceRepository
                 "Trip is unavailable.");
         }
 
-        if (trip.Status is not ("Saved" or "Active" or "Completed"))
+        if (trip.Status is not ("Saved" or "Active" or "InProgress" or "Completed"))
         {
             throw new ValidationException(
                 "Only a saved trip can be shared.");
@@ -437,7 +437,7 @@ public sealed class ConnectMeMessagePersistenceRepository
 
         var stops = await (
             from stop in _db.TripStops.AsNoTracking()
-            join attraction in _db.Attractions.AsNoTracking()
+            join attraction in _db.Attractions.IgnoreQueryFilters().AsNoTracking()
                 on stop.AttractionId equals attraction.AttractionId
             where stop.TripId == tripId
             orderby stop.SortOrder

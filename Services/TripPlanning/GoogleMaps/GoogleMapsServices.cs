@@ -178,6 +178,83 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
     private const string DetailsMask = "id,displayName,formattedAddress,location,googleMapsUri,attributions,photos";
     private const string SearchMask = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
 
+    // One nationwide search, requested only for the Home recommendation strip.
+    // Ranking is among the returned candidates, not an exhaustive national ranking.
+    public sealed record PopularPlace(string PlaceId, string Name, string? Address,
+        double Latitude, double Longitude, double Rating, int ReviewCount,
+        string? GoogleMapsUri, PlacePhoto? Photo, string? PhotoMapsUri,
+        IReadOnlyList<PlaceAttribution> Attributions);
+
+    public async Task<IReadOnlyList<PopularPlace>?> SearchPopularAsync(CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            textQuery = "tourist attractions in Sri Lanka",
+            languageCode = options.LanguageCode,
+            regionCode = "LK",
+            pageSize = 20,
+            includedType = "tourist_attraction",
+            strictTypeFiltering = true,
+            minRating = 4.0,
+            locationRestriction = new { rectangle = new {
+                low = new { latitude = 5.85, longitude = 79.5 },
+                high = new { latitude = 10.0, longitude = 82.0 }
+            } }
+        };
+        var request = new HttpRequestMessage(HttpMethod.Post, GoogleMapsOptions.PlacesBase + "places:searchText")
+        { Content = JsonContent.Create(body) };
+        const string mask = SearchMask + ",places.addressComponents,places.rating,places.userRatingCount,places.businessStatus,places.attributions,places.photos";
+        var (_, root, _) = await SendAsync(request, mask, cancellationToken);
+        using (root)
+        {
+            if (root is null) return null;
+            var results = new List<PopularPlace>();
+            if (!root.RootElement.TryGetProperty("places", out var array) || array.ValueKind != JsonValueKind.Array)
+                return results;
+            foreach (var item in array.EnumerateArray())
+            {
+                var place = Map(item);
+                if (place is null || string.IsNullOrWhiteSpace(place.PlaceId) || string.IsNullOrWhiteSpace(place.DisplayName) ||
+                    !place.Latitude.HasValue || !place.Longitude.HasValue || !IsSriLankanPopularPlace(item)) continue;
+                if (item.TryGetProperty("businessStatus", out var status) && status.ValueKind == JsonValueKind.String &&
+                    status.GetString() is "CLOSED_PERMANENTLY" or "CLOSED_TEMPORARILY") continue;
+                if (!item.TryGetProperty("rating", out var r) || r.ValueKind != JsonValueKind.Number ||
+                    !r.TryGetDouble(out var rating) || rating < 4 || rating > 5 ||
+                    !item.TryGetProperty("userRatingCount", out var c) || c.ValueKind != JsonValueKind.Number ||
+                    !c.TryGetInt32(out var count) || count < 1) continue;
+                string? photoLink = null;
+                if (place.Photo is not null && item.TryGetProperty("photos", out var photos) && photos.ValueKind == JsonValueKind.Array)
+                    foreach (var photo in photos.EnumerateArray())
+                    {
+                        if (photo.ValueKind != JsonValueKind.Object || !photo.TryGetProperty("name", out var name) ||
+                            name.ValueKind != JsonValueKind.String || name.GetString() != place.Photo.Name) continue;
+                        if (photo.TryGetProperty("googleMapsUri", out var uri) && uri.ValueKind == JsonValueKind.String)
+                            photoLink = uri.GetString();
+                        break;
+                    }
+                results.Add(new PopularPlace(place.PlaceId!, place.DisplayName!, place.FormattedAddress,
+                    place.Latitude.Value, place.Longitude.Value, rating, count,
+                    place.GoogleMapsUri, place.Photo, photoLink, place.Attributions));
+            }
+            return results.GroupBy(p => p.PlaceId, StringComparer.Ordinal).Select(g => g.First())
+                .OrderByDescending(p => p.ReviewCount).ThenByDescending(p => p.Rating)
+                .ThenBy(p => p.PlaceId, StringComparer.Ordinal).Take(8).ToArray();
+        }
+    }
+
+    private static bool IsSriLankanPopularPlace(JsonElement item)
+    {
+        if (!item.TryGetProperty("addressComponents", out var components) || components.ValueKind != JsonValueKind.Array)
+            return false;
+        foreach (var component in components.EnumerateArray())
+        {
+            if (component.ValueKind != JsonValueKind.Object || !component.TryGetProperty("types", out var types) ||
+                types.ValueKind != JsonValueKind.Array || !types.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "country")) continue;
+            return component.TryGetProperty("shortText", out var country) && country.ValueKind == JsonValueKind.String && country.GetString() == "LK";
+        }
+        return false;
+    }
+
     public async Task<PlaceDetailsResult> GetPlaceAsync(string placeId, CancellationToken cancellationToken = default)
     {
         // Place IDs are opaque provider tokens: allow only URL-safe characters.

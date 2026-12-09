@@ -1,4 +1,8 @@
+
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using Solo_Mate_backend.Data;
+using Solo_Mate_backend.Services.HelpMe.Tracking;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
@@ -106,6 +110,21 @@ public sealed class HelpMeController(
         CancellationToken cancellationToken) =>
         Ok(await discovery.DiscoverAsync(UserId(), new DiscoverHelpersRequestDto { RequestId = requestId }, cancellationToken));
 
+    // Discovery authorization and eligibility are exactly the existing matching policy.
+    [HttpGet("help-requests/{requestId:guid}/nearby-map")]
+    public async Task<IActionResult> NearbyMap(Guid requestId, [FromServices] AppDbContext db,
+        [FromServices] HelpTrackingStore store, CancellationToken ct)
+    {
+        var userId = UserId();
+        var candidates = await discovery.DiscoverAsync(userId, new DiscoverHelpersRequestDto { RequestId = requestId }, ct);
+        var own = await db.HelpRequests.AsNoTracking().Where(r => r.Id == requestId && r.RequesterUserId == userId)
+            .Select(r => new { r.Latitude, r.Longitude }).SingleOrDefaultAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        return Ok(new { center = own, helpers = candidates.Select(c => new {
+            c.HelperUserId, c.DisplayName, c.ApproximateDistanceKm, area = store.GetHelperArea(c.HelperUserId, now)
+        }).ToArray() });
+    }
+
     [HttpGet("help-requests/{requestId:guid}/events")]
     public async Task<ActionResult<IReadOnlyList<HelpStatusHistoryResponseDto>>> GetEvents(Guid requestId,
         CancellationToken cancellationToken) =>
@@ -128,8 +147,23 @@ public sealed class HelpMeController(
     /// <summary>Availability and consented location heartbeat (spec: helpers/availability + helpers/location).</summary>
     [HttpPut("helpers/availability")]
     public async Task<ActionResult<HelperAvailabilityResponseDto>> UpdateAvailability(
-        [FromBody] UpdateHelperAvailabilityRequestDto body, CancellationToken cancellationToken) =>
-        Ok(await helpingMode.UpdateAvailabilityAsync(UserId(), body, cancellationToken));
+        [FromBody] UpdateHelperAvailabilityRequestDto body, [FromServices] HelpTrackingStore store, CancellationToken cancellationToken)
+    {
+        var userId = UserId();
+        var result = await helpingMode.UpdateAvailabilityAsync(userId, body, cancellationToken);
+        store.SetHelperArea(userId, body.Latitude, body.Longitude,
+            body.IsAvailable && body.LocationSharingConsent && body.ShowApproximateArea && result.IsAvailable && result.HasUsableLocation &&
+            body.LocationCapturedAt is { } captured && captured >= DateTimeOffset.UtcNow.AddSeconds(-90),
+            DateTimeOffset.UtcNow);
+        return Ok(result);
+    }
+
+    [HttpDelete("helpers/area")]
+    public IActionResult HideHelperArea([FromServices] HelpTrackingStore store)
+    {
+        store.SetHelperArea(UserId(), null, null, false, DateTimeOffset.UtcNow);
+        return NoContent();
+    }
 
     [HttpGet("helpers/skills")]
     public async Task<ActionResult<HelperSkillsResponseDto>> GetSkills(CancellationToken cancellationToken) =>
@@ -168,6 +202,31 @@ public sealed class HelpMeController(
         CancellationToken cancellationToken) =>
         Ok(await assignments.GetMineAsync(UserId(), cancellationToken));
 
+    // Read-only history for the authenticated helper. Do not expose requester
+    // identity, location, free-text details or comments in this new endpoint.
+    [HttpGet("helpers/completed-assistance")]
+    public async Task<IActionResult> CompletedAssistance([FromServices] AppDbContext db,
+        [FromServices] HelpMeOperationRunner runner, CancellationToken ct)
+    {
+        var actor = await runner.GetActorAsync(UserId(), ct);
+        var rows = await (from a in db.HelpAssignments.AsNoTracking()
+                          join r in db.HelpRequests.AsNoTracking() on a.HelpRequestId equals r.Id
+                          where a.HelperUserId == actor.UserId &&
+                              a.Status == Solo_Mate_backend.Enums.AssignmentStatus.Completed &&
+                              r.Status == Solo_Mate_backend.Enums.HelpRequestStatus.Completed
+                          orderby a.CompletedAt descending, a.Id descending
+                          select new
+                          {
+                              assignmentId = a.Id,
+                              categoryCode = r.CategoryCode,
+                              completedAt = a.CompletedAt,
+                              stars = db.HelpFeedbacks.Where(f => f.HelpRequestId == r.Id &&
+                                  f.HelperUserId == actor.UserId && f.RaterUserId == r.RequesterUserId)
+                                  .Select(f => (int?)f.Stars).FirstOrDefault()
+                          }).Take(20).ToListAsync(ct);
+        return Ok(rows);
+    }
+
     [HttpGet("assignments/{assignmentId:guid}")]
     public async Task<ActionResult<AssignmentResponseDto>> GetAssignment(Guid assignmentId, CancellationToken cancellationToken) =>
         Ok(await assignments.GetAsync(UserId(), assignmentId, cancellationToken));
@@ -203,6 +262,17 @@ public sealed class HelpMeController(
     public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpDestinationResponseDto>> GetDestination(
         Guid assignmentId, CancellationToken cancellationToken) =>
         Ok(await tracking.GetDestinationAsync(UserId(), assignmentId, cancellationToken));
+
+    [HttpGet("assignments/{assignmentId:guid}/requester-position")]
+    public async Task<IActionResult> GetRequesterPosition(Guid assignmentId, CancellationToken ct) =>
+        Ok(new { position = await tracking.RequesterPositionAsync(UserId(), assignmentId, ct) });
+
+    [HttpPut("assignments/{assignmentId:guid}/requester-position")]
+    public async Task<IActionResult> SetRequesterPosition(Guid assignmentId, [FromBody] HelpRequesterLocationUpdate body, CancellationToken ct)
+    {
+        await tracking.SetRequesterPositionAsync(UserId(), assignmentId, body, ct);
+        return NoContent();
+    }
 
     [HttpGet("assignments/{assignmentId:guid}/tracking")]
     public async Task<ActionResult<Solo_Mate_backend.Services.HelpMe.Tracking.HelpTrackingResponseDto>> GetTracking(
@@ -271,3 +341,5 @@ public sealed class HelpMeControllerFeatureProvider(bool enabled) : IApplication
         if (enabled) feature.Controllers.Add(Controller);
     }
 }
+
+

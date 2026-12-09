@@ -147,8 +147,8 @@ public sealed class AdminPlaceService(
             DistrictName = district.Name,
             Name = attraction.Name,
             Description = attraction.Description,
-            Latitude = attraction.Latitude,
-            Longitude = attraction.Longitude,
+            Latitude = attraction.Latitude!.Value,
+            Longitude = attraction.Longitude!.Value,
             DefaultVisitMinutes = attraction.DefaultVisitMinutes,
             HoursSource = attraction.HoursSource,
             IsActive = attraction.IsActive

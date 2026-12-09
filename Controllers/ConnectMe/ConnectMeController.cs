@@ -32,6 +32,46 @@ public sealed class ConnectMeController(
         [FromBody] DiscoveryPreferencesDto request, CancellationToken ct) =>
         discoveryPreferences.UpsertAsync(Actor, request, ct);
 
+    [HttpGet("trip-match")]
+    public Task<TripMatchService.State> TripMatchState([FromServices] TripMatchService matches, CancellationToken ct) =>
+        matches.GetStateAsync(Actor, ct);
+
+    [HttpPut("trip-match/consent")]
+    public Task<TripMatchService.State> EnableTripMatch([FromServices] TripMatchService matches,
+        [FromBody] TripMatchService.ConsentRequest request, CancellationToken ct) =>
+        matches.EnableAsync(Actor, request, ct);
+
+    [HttpDelete("trip-match/consent")]
+    public async Task<IActionResult> DisableTripMatch([FromServices] TripMatchService matches, CancellationToken ct)
+    {
+        await matches.DisableAsync(Actor, ct);
+        return NoContent();
+    }
+
+    [HttpGet("trip-match/{tripId:guid}")]
+    public Task<TripMatchService.Results> FindTripMatches(Guid tripId, [FromServices] TripMatchService matches, CancellationToken ct) =>
+        matches.SearchAsync(Actor, tripId, ct);
+
+    [HttpGet("near-me")]
+    public Task<NearMeService.State> NearMeState([FromServices] NearMeService nearby, CancellationToken ct) =>
+        nearby.GetStateAsync(Actor, ct);
+
+    [HttpPut("near-me/consent")]
+    public Task<NearMeService.State> EnableNearMe([FromServices] NearMeService nearby,
+        [FromBody] NearMeService.ConsentRequest request, CancellationToken ct) =>
+        nearby.EnableAsync(Actor, request, ct);
+
+    [HttpDelete("near-me/consent")]
+    public async Task<IActionResult> DisableNearMe([FromServices] NearMeService nearby, CancellationToken ct)
+    {
+        await nearby.DisableAsync(Actor, ct);
+        return NoContent();
+    }
+
+    [HttpGet("near-me/travelers")]
+    public Task<NearMeService.Results> FindNearbyTravelers([FromServices] NearMeService nearby, CancellationToken ct) =>
+        nearby.SearchAsync(Actor, ct);
+
     [HttpGet("travelers")]
     public Task<TravelerDiscoveryPageDto> Discover(
         [FromQuery] TravelerSearchRequestDto request,
