@@ -132,6 +132,16 @@ internal static class Release08CategorySuite
                     "reject invalid slug");
             }
 
+            var anyPolicy = new AdminCategoryPolicy([AdminCategoryPolicy.AnySlug]);
+            Check(anyPolicy.CanActivate("brand-new-category", null),
+                "wildcard lets admins activate a new category");
+            Check(!anyPolicy.CanActivate("brand-new-category", "BLOCKED"),
+                "wildcard still honours a safety rule");
+            Check(!anyPolicy.CanActivate("Not A Slug", null),
+                "wildcard still needs a valid slug");
+            Check(!policy.CanActivate(denied, null),
+                "without the wildcard only listed slugs activate");
+
             Check(!AdminCategoryPolicy.IsValidName("   "),
                 "reject blank category name");
 

@@ -20,6 +20,16 @@ public sealed class AuthorizedReportDto
 
     public string? PermittedEvidenceSummary { get; init; }
 
+    /// <summary>Who sent the report, so an admin can follow up.</summary>
+    public Guid? ReporterUserId { get; init; }
+
+    public string? ReporterName { get; init; }
+
+    /// <summary>The traveler the report is about (open their account to act).</summary>
+    public Guid? ReportedUserId { get; init; }
+
+    public string? ReportedUserName { get; init; }
+
     public IReadOnlyList<RestrictedReportEvidenceDto>
         Evidence
     { get; init; }

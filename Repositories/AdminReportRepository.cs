@@ -46,7 +46,14 @@ public sealed class AdminReportRepository(AppDbContext db, AdminReportScope scop
         Permitted(administratorId).Where(r => r.ReportId == reportId).Select(r => new AuthorizedReportDto
         {
             ReportId = r.ReportId, Category = r.Category, Origin = r.Origin, CaseStatus = r.Status,
-            CreatedAt = r.CreatedAt.UtcDateTime, Version = r.RowVersion
+            CreatedAt = r.CreatedAt.UtcDateTime, Version = r.RowVersion,
+            MessageId = r.MessageId,
+            // What the reporter wrote in the app.
+            PermittedEvidenceSummary = r.Details,
+            ReporterUserId = r.ReporterId,
+            ReporterName = db.Users.Where(u => u.UserId == r.ReporterId).Select(u => u.FullName).FirstOrDefault(),
+            ReportedUserId = r.ReportedUserId,
+            ReportedUserName = db.Users.Where(u => u.UserId == r.ReportedUserId).Select(u => u.FullName).FirstOrDefault()
         }).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<ReportStartReviewWriteResult> StartReviewAsync(Guid administratorId, Guid reportId,

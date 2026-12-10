@@ -14,8 +14,10 @@ public sealed class AdminAuditService(IAdminAuditRepository repository) : IAdmin
     internal const string Dismiss = "ReportDismissed";
 
     private static readonly HashSet<string> Actions = new(StringComparer.Ordinal) { StartReview, Resolve, Dismiss,
-        "ProviderRejected", "ProviderChangesRequested", "ServiceCategoryCreated", "ServiceCategoryUpdated", "ServiceCategoryActivated", "ServiceCategoryDeactivated", AccountStatusPolicy.Suspended, AccountStatusPolicy.Reactivated };
-    private static readonly HashSet<string> Targets = new(StringComparer.Ordinal) { ReportTarget, "ProviderProfile", "ServiceCategory", AccountStatusPolicy.UserTarget };
+        "ProviderApproved", "ProviderRejected", "ProviderChangesRequested",
+        "ListingApproved", "ListingRejected", "ListingChangesRequested",
+        "ATTRACTION_CREATE", "ATTRACTION_UPDATE", "ATTRACTION_ACTIVATE", "ATTRACTION_DEACTIVATE", "ServiceCategoryCreated", "ServiceCategoryUpdated", "ServiceCategoryActivated", "ServiceCategoryDeactivated", AccountStatusPolicy.Suspended, AccountStatusPolicy.Reactivated };
+    private static readonly HashSet<string> Targets = new(StringComparer.Ordinal) { ReportTarget, "ProviderProfile", "ProviderListing", "ServiceCategory", "Attraction", AccountStatusPolicy.UserTarget };
 
     public async Task<(IReadOnlyList<AuditEventDto> Items, int TotalCount)> GetAuditEventsAsync(
         ClaimsPrincipal principal, AdminAuditListQuery query, CancellationToken cancellationToken = default)

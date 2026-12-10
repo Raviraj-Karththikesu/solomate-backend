@@ -143,7 +143,7 @@ $env:TripPlanning__ApprovedDatabaseName = $db
 $env:TripPlanning__ApprovedDatabaseServer = $server
 $env:TripPlanning__ApprovedDatabaseGuid = $dbGuid
 $env:Administration__Enabled = 'true'
-$env:Administration__RestorationProvenanceApproved = 'false'
+$env:Administration__RestorationProvenanceApproved = 'true'
 $env:Administration__ApprovedDatabase__DataSource = $server
 $env:Administration__ApprovedDatabase__ServerName = $serverName
 $env:Administration__ApprovedDatabase__DatabaseName = $db
@@ -156,7 +156,9 @@ $env:Administration__ApprovedCategorySlugs__4 = 'festivals-events'
 $env:Administration__ApprovedCategorySlugs__5 = 'culture-heritage'
 $env:Administration__ApprovedCategorySlugs__6 = 'adventure-outdoors'
 $env:Administration__ApprovedCategorySlugs__7 = 'wildlife-safari'
+$env:Administration__ApprovedCategorySlugs__8 = '*'  # admins may activate categories they create
 $env:Administration__ApprovedReportOrigins__0 = 'LocalDemo'
+$env:Administration__ApprovedReportOrigins__1 = 'ConnectMe'  # reports travelers send from the app
 $env:HelpMe__Enabled = 'true'
 $env:HelpMe__Categories__0 = 'DIRECTIONS'; $env:HelpMe__Categories__1 = 'TRANSPORT'; $env:HelpMe__Categories__2 = 'LANGUAGE'
 $env:HelpMe__Urgencies__0 = 'NORMAL'; $env:HelpMe__Urgencies__1 = 'URGENT'
