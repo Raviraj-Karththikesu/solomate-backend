@@ -44,7 +44,7 @@ public sealed class AdminDashboardRepository
             PendingListings = await _context.ProviderListings.CountAsync(l => l.Status == "PendingReview", ct),
             OpenReports = await _context.Reports.CountAsync(r => r.Status == "Open" || r.Status == "Reviewing", ct),
             SuspendedUsers = await _context.Users.CountAsync(u => !u.IsActive, ct),
-            Travelers = await _context.Users.CountAsync(u => u.Role == UserRole.Traveler, ct),
+            Travelers = await _context.Users.CountAsync(u => u.Role == UserRole.Traveler && !u.Email.EndsWith("@solomate.local"), ct),
             ServiceProviders = await _context.Users.CountAsync(u => u.Role == UserRole.ServiceProvider, ct),
 
             ActiveHelpRequests = await _context.HelpRequests.CountAsync(r => active.Contains(r.Status), ct),

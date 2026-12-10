@@ -151,7 +151,7 @@ public sealed class AdminAnnouncementService(
         // Same audience the traveler notification endpoints accept, minus the support chat account.
         var supportEmail = SupportChatService.SupportEmail;
         var recipients = await db.Users.AsNoTracking()
-            .Where(u => u.Email != supportEmail && u.IsActive && u.IsEmailVerified && u.Role == UserRole.Traveler &&
+            .Where(u => u.Email != supportEmail && !u.Email.EndsWith("@solomate.local") && u.IsActive && u.IsEmailVerified && u.Role == UserRole.Traveler &&
                         !db.AccountRestrictions.Any(r => r.UserId == u.UserId && r.EndedAt == null))
             .Select(u => u.UserId).ToListAsync(ct);
 
