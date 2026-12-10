@@ -45,6 +45,16 @@ public sealed class ProviderProfileRepository
                 profile.ProviderId,
                 profile.BusinessName,
                 profile.Description,
+                profile.CategoryId,
+                CategoryName = _context.ServiceCategories
+                    .AsNoTracking()
+                    .Where(category =>
+                        category.CategoryId == profile.CategoryId)
+                    .Select(category => category.Name)
+                    .FirstOrDefault(),
+                profile.LocationLabel,
+                profile.ContactEmail,
+                profile.ContactPhone,
                 profile.Status,
                 profile.RowVersion,
 
@@ -77,6 +87,11 @@ public sealed class ProviderProfileRepository
             ProviderId = result.ProviderId,
             BusinessName = result.BusinessName,
             Description = result.Description,
+            CategoryId = result.CategoryId,
+            CategoryName = result.CategoryName,
+            LocationLabel = result.LocationLabel,
+            ContactEmail = result.ContactEmail,
+            ContactPhone = result.ContactPhone,
             Status = result.Status,
             Version = Convert.ToBase64String(result.RowVersion),
             ReviewFeedback = result.ReviewFeedback,

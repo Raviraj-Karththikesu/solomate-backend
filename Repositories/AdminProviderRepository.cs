@@ -13,8 +13,11 @@ namespace Solo_Mate_backend.Repositories;
 
 public sealed class AdminProviderRepository(AppDbContext db) : IAdminProviderRepository
 {
-    private static readonly Expression<Func<ProviderProfile, AdminProviderDto>> Projection =
-        p => new AdminProviderDto(p.ProviderId, p.BusinessName, p.Status, p.UpdatedAt, p.RowVersion);
+    private Expression<Func<ProviderProfile, AdminProviderDto>> Projection =>
+        p => new AdminProviderDto(p.ProviderId, p.BusinessName, p.Status, p.UpdatedAt, p.RowVersion,
+            p.Description,
+            db.ServiceCategories.Where(c => c.CategoryId == p.CategoryId).Select(c => c.Name).FirstOrDefault(),
+            p.LocationLabel, p.ContactEmail, p.ContactPhone);
 
     private IQueryable<ProviderProfile> Eligible(Guid actor) =>
         db.ProviderProfiles.AsNoTracking().Where(p => p.OwnerUserId != actor && db.Users.Any(u =>

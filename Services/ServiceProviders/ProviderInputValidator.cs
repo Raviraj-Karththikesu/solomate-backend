@@ -11,9 +11,80 @@ public static class ProviderInputValidator
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        return ValidateEffectiveProfile(
-            request.BusinessName,
-            request.Description);
+        var errors = new List<ValidationResult>(
+            ValidateEffectiveProfile(
+                request.BusinessName,
+                request.Description));
+
+        errors.AddRange(ValidateBusinessDetails(
+            request.CategoryId,
+            request.LocationLabel,
+            request.ContactEmail,
+            request.ContactPhone));
+
+        return errors;
+    }
+
+    /// <summary>Trims optional business text; blank means "not given".</summary>
+    public static string? CleanOptional(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex EmailPattern =
+        new(@"\A[^\s@]+@[^\s@]+\.[^\s@]+\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // Digits with optional leading +, spaces, dashes and brackets; 7 to 15 digits.
+    private static readonly System.Text.RegularExpressions.Regex PhonePattern =
+        new(@"\A\+?[0-9 ()\-]{7,30}\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Optional business details. Category existence and activity are checked
+    /// against the database by the mutation repository.
+    /// </summary>
+    public static IReadOnlyList<ValidationResult> ValidateBusinessDetails(
+        Guid? categoryId,
+        string? locationLabel,
+        string? contactEmail,
+        string? contactPhone)
+    {
+        var errors = new List<ValidationResult>();
+
+        if (categoryId == Guid.Empty)
+        {
+            errors.Add(new ValidationResult(
+                "Business category is invalid.",
+                new[] { "CategoryId" }));
+        }
+
+        var location = CleanOptional(locationLabel);
+        ValidateMaximumLength(location, "LocationLabel", 200, errors);
+
+        var email = CleanOptional(contactEmail);
+        ValidateMaximumLength(email, "ContactEmail", 256, errors);
+        if (email is not null && !EmailPattern.IsMatch(email))
+        {
+            errors.Add(new ValidationResult(
+                "Business contact email is not a valid email address.",
+                new[] { "ContactEmail" }));
+        }
+
+        var phone = CleanOptional(contactPhone);
+        if (phone is not null)
+        {
+            var digits = phone.Count(char.IsAsciiDigit);
+            if (!PhonePattern.IsMatch(phone) || digits < 7 || digits > 15)
+            {
+                errors.Add(new ValidationResult(
+                    "Business contact phone must be 7 to 15 digits, optionally starting with +.",
+                    new[] { "ContactPhone" }));
+            }
+        }
+
+        return errors;
     }
 
     private static List<ValidationResult> ValidateAnnotations(

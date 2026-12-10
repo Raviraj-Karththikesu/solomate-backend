@@ -61,12 +61,28 @@ public sealed class ProviderProfileMutationRepository
                             "A provider profile already exists.");
                     }
 
+                    await RequireActiveCategoryAsync(
+                        context,
+                        request.CategoryId,
+                        token);
+
                     var profile = new ProviderProfile
                     {
                         ProviderId = Guid.NewGuid(),
                         OwnerUserId = authenticatedUserId,
                         BusinessName = request.BusinessName!,
                         Description = request.Description,
+
+                        CategoryId = request.CategoryId,
+
+                        LocationLabel = ProviderInputValidator
+                            .CleanOptional(request.LocationLabel),
+
+                        ContactEmail = ProviderInputValidator
+                            .CleanOptional(request.ContactEmail),
+
+                        ContactPhone = ProviderInputValidator
+                            .CleanOptional(request.ContactPhone),
                         Status = "Draft",
                         SubmittedAt = null,
                         UpdatedAt = DateTimeOffset.UtcNow
@@ -127,7 +143,11 @@ public sealed class ProviderProfileMutationRepository
                     var existing =
                         new EffectiveProviderProfile(
                             profile.BusinessName,
-                            profile.Description);
+                            profile.Description,
+                            profile.CategoryId,
+                            profile.LocationLabel,
+                            profile.ContactEmail,
+                            profile.ContactPhone);
                     var patch =
                         ProviderPatchRules.MergeProfile(
                             existing,
@@ -156,6 +176,26 @@ public sealed class ProviderProfileMutationRepository
                         patch.Value.BusinessName;
                     profile.Description =
                         patch.Value.Description;
+
+                    if (patch.Value.CategoryId != profile.CategoryId)
+                    {
+                        await RequireActiveCategoryAsync(
+                            context,
+                            patch.Value.CategoryId,
+                            token);
+                    }
+
+                    profile.CategoryId =
+                        patch.Value.CategoryId;
+
+                    profile.LocationLabel =
+                        patch.Value.LocationLabel;
+
+                    profile.ContactEmail =
+                        patch.Value.ContactEmail;
+
+                    profile.ContactPhone =
+                        patch.Value.ContactPhone;
                     profile.UpdatedAt =
                         GetMutationTimestamp(profile);
                     await context.SaveChangesAsync(token);
@@ -247,11 +287,24 @@ public sealed class ProviderProfileMutationRepository
                 .Select(review =>
                     review.Reason)
                 .FirstOrDefaultAsync(cancellationToken);
+
+        var categoryName = profile.CategoryId is { } categoryId
+            ? await context.ServiceCategories
+                .AsNoTracking()
+                .Where(category => category.CategoryId == categoryId)
+                .Select(category => category.Name)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
         return new ProviderProfileDto
         {
             ProviderId = profile.ProviderId,
             BusinessName = profile.BusinessName,
             Description = profile.Description,
+            CategoryId = profile.CategoryId,
+            CategoryName = categoryName,
+            LocationLabel = profile.LocationLabel,
+            ContactEmail = profile.ContactEmail,
+            ContactPhone = profile.ContactPhone,
             Status = profile.Status,
             Version =
                 ProviderConcurrencyRules
@@ -263,6 +316,31 @@ public sealed class ProviderProfileMutationRepository
             AllowedEditFields = ProviderProfileMutationPolicy.GetAllowedEditFields(profile.Status)
         };
     }
+    /// <summary>A chosen business category must exist and be active.</summary>
+    private static async Task RequireActiveCategoryAsync(
+        AppDbContext context,
+        Guid? categoryId,
+        CancellationToken cancellationToken)
+    {
+        if (categoryId is not { } id)
+        {
+            return;
+        }
+
+        var active = await context.ServiceCategories
+            .AsNoTracking()
+            .AnyAsync(
+                category => category.CategoryId == id && category.IsActive,
+                cancellationToken);
+
+        if (!active)
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.InvalidInput,
+                "Choose an active business category.");
+        }
+    }
+
     private static DateTimeOffset GetMutationTimestamp(
         ProviderProfile profile)
     {

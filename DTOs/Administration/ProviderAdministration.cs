@@ -18,7 +18,9 @@ public sealed class AdminProviderQuery
 }
 
 public sealed record AdminProviderDto(Guid ProviderId, string BusinessName, string Status,
-    DateTimeOffset UpdatedAt, byte[] Version);
+    DateTimeOffset UpdatedAt, byte[] Version,
+    string? Description = null, string? CategoryName = null, string? LocationLabel = null,
+    string? ContactEmail = null, string? ContactPhone = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AdminProviderReviewRequest

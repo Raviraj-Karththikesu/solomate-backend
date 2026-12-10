@@ -9,7 +9,11 @@ namespace Solo_Mate_backend.Services.ServiceProviders;
 /// </summary>
 public sealed record EffectiveProviderProfile(
     string BusinessName,
-    string? Description);
+    string? Description,
+    Guid? CategoryId = null,
+    string? LocationLabel = null,
+    string? ContactEmail = null,
+    string? ContactPhone = null);
 
 /// <summary>
 /// Immutable effective listing field values.
@@ -61,13 +65,37 @@ public static class ProviderPatchRules
 
             Description = request.HasDescription
                 ? request.Description
-                : existing.Description
+                : existing.Description,
+
+            // Business details may be cleared by sending null or blank.
+            CategoryId = request.HasCategoryId
+                ? request.CategoryId
+                : existing.CategoryId,
+
+            LocationLabel = request.HasLocationLabel
+                ? ProviderInputValidator.CleanOptional(request.LocationLabel)
+                : existing.LocationLabel,
+
+            ContactEmail = request.HasContactEmail
+                ? ProviderInputValidator.CleanOptional(request.ContactEmail)
+                : existing.ContactEmail,
+
+            ContactPhone = request.HasContactPhone
+                ? ProviderInputValidator.CleanOptional(request.ContactPhone)
+                : existing.ContactPhone
         };
 
         RequireValid(
             ProviderInputValidator.ValidateEffectiveProfile(
                 effective.BusinessName,
                 effective.Description));
+
+        RequireValid(
+            ProviderInputValidator.ValidateBusinessDetails(
+                effective.CategoryId,
+                effective.LocationLabel,
+                effective.ContactEmail,
+                effective.ContactPhone));
 
         return new ProviderPatchResult<EffectiveProviderProfile>(
             effective,

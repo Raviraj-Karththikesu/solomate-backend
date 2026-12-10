@@ -8,6 +8,16 @@ public sealed class ProviderProfileDto
 
     public string? Description { get; init; }
 
+    public Guid? CategoryId { get; init; }
+
+    public string? CategoryName { get; init; }
+
+    public string? LocationLabel { get; init; }
+
+    public string? ContactEmail { get; init; }
+
+    public string? ContactPhone { get; init; }
+
     public string Status { get; init; } = string.Empty;
 
     public string Version { get; init; } = string.Empty;
