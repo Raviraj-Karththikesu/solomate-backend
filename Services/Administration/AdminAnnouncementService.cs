@@ -8,6 +8,7 @@ using Solo_Mate_backend.Enums;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Models;
 using Solo_Mate_backend.Repositories;
+using Solo_Mate_backend.Services.ConnectMe.Support;
 
 namespace Solo_Mate_backend.Services.Administration;
 
@@ -147,9 +148,10 @@ public sealed class AdminAnnouncementService(
             db.ChangeTracker.Clear();
         }
 
-        // Same audience the traveler notification endpoints accept.
+        // Same audience the traveler notification endpoints accept, minus the support chat account.
+        var supportEmail = SupportChatService.SupportEmail;
         var recipients = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.IsEmailVerified && u.Role == UserRole.Traveler &&
+            .Where(u => u.Email != supportEmail && u.IsActive && u.IsEmailVerified && u.Role == UserRole.Traveler &&
                         !db.AccountRestrictions.Any(r => r.UserId == u.UserId && r.EndedAt == null))
             .Select(u => u.UserId).ToListAsync(ct);
 
