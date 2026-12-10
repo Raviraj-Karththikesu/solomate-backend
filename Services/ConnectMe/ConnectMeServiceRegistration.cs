@@ -150,6 +150,7 @@ public static class ConnectMeServiceRegistration
             ConnectMeSignalRPublisher>();
 
         services.TryAddScoped<Support.SupportChatService>();
+        services.TryAddScoped<Solo_Mate_backend.Services.ServiceProviders.ProviderChatService>();
         services.TryAddSingleton<NearMeLiveStore>();
         services.TryAddSingleton<NearMeMeetingStore>();
 
@@ -181,7 +182,9 @@ public sealed class ConnectMeControllerFeatureProvider :
             typeof(NearMeLiveController).GetTypeInfo(),
             typeof(ConnectMeMessagesController).GetTypeInfo(),
             typeof(SupportChatController).GetTypeInfo(),
-            typeof(AdminSupportChatController).GetTypeInfo()
+            typeof(AdminSupportChatController).GetTypeInfo(),
+            typeof(Solo_Mate_backend.Controllers.ServiceProviders.LocalLensChatController).GetTypeInfo(),
+            typeof(Solo_Mate_backend.Controllers.ServiceProviders.ProviderChatController).GetTypeInfo()
         ];
 
         foreach (var controller in controllers)

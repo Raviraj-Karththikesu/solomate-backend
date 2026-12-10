@@ -33,7 +33,7 @@ public sealed class AdminUserRepository
                 "Invalid sorting option.",
                 nameof(filter.Sort));
 
-        var query = _context.Users.AsNoTracking();
+        var query = _context.Users.AsNoTracking().Where(u => !u.Email.EndsWith("@solomate.local")); // built-in system chat accounts
 
         // Search by full name
         if (!string.IsNullOrWhiteSpace(filter.Search))
