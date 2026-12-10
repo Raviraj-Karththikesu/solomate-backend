@@ -85,7 +85,7 @@ public sealed class AttractionsController : ControllerBase
         [FromQuery] double radiusKm, [FromQuery] string? pageToken,
         [FromQuery] string? search,
         [FromServices] IPublicRouteLocationRepository locations,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, [FromQuery] bool recommended = false)
     {
         if (User.Identity?.IsAuthenticated != true) return Unauthorized();
         var userId = await _caller.ResolveTravelerUserIdAsync(User, cancellationToken);
@@ -111,8 +111,13 @@ public sealed class AttractionsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(search)) term = search.Trim();
         var provider = HttpContext.RequestServices.GetService<IPlaceDetailsProvider>();
         if (provider is null) return StatusCode(503, new { message = "Google Places is not enabled on the backend." });
-        var result = await provider.SearchPageAsync(term,
-            publicPoint.Latitude, publicPoint.Longitude, radiusKm * 1000, pageToken, cancellationToken);
+        if (recommended && provider is not GooglePlacesService)
+            return StatusCode(503, new { message = "Recommended places are unavailable." });
+        var result = recommended && provider is GooglePlacesService google
+            ? await google.SearchRecommendedAsync(term, publicPoint.Latitude, publicPoint.Longitude,
+                radiusKm * 1000, pageToken, cancellationToken)
+            : await provider.SearchPageAsync(term, publicPoint.Latitude, publicPoint.Longitude,
+                radiusKm * 1000, pageToken, cancellationToken);
         if (result.Status != "Available")
             return StatusCode(503, new { message = string.Join(" ", result.Warnings) });
         // Apply the circular limit after the provider rectangle restriction.
@@ -120,7 +125,10 @@ public sealed class AttractionsController : ControllerBase
         var places = result.Places.Where(p => !string.IsNullOrWhiteSpace(p.PlaceId) &&
                 !string.IsNullOrWhiteSpace(p.DisplayName) && p.Latitude.HasValue && p.Longitude.HasValue)
             .Where(p => GoogleDraftReference.IsValidPlaceId(p.PlaceId))
+            .Where(p => !recommended || (p.Rating is >= 4 and <= 5 && p.UserRatingCount is > 0 &&
+                p.BusinessStatus is not ("CLOSED_PERMANENTLY" or "CLOSED_TEMPORARILY")))
             .Select(p => new { p.PlaceId, draftId = GoogleDraftReference.Create(districtId, p.PlaceId!),
+                p.Rating, p.UserRatingCount,
                 p.DisplayName, p.FormattedAddress, p.GoogleMapsUri, p.Attributions, p.Photo, p.Latitude, p.Longitude,
                 distanceKm = DistanceCalculator.CalculateDistanceKm(publicPoint.Latitude, publicPoint.Longitude,
                     p.Latitude!.Value, p.Longitude!.Value) })
@@ -143,6 +151,23 @@ public sealed class AttractionsController : ControllerBase
         var places = await provider.SearchPopularAsync(cancellationToken);
         if (places is null) return StatusCode(503, new { message = "Popular destinations are unavailable." });
         return Ok(new { places });
+    }
+
+    [HttpGet("discover/details")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DiscoveryVisitorDetails([FromQuery] string placeId, CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+        var userId = await _caller.ResolveTravelerUserIdAsync(User, cancellationToken);
+        if (!userId.HasValue || userId.Value == Guid.Empty) return Forbid();
+        if (HttpContext.RequestServices.GetService<IPlaceDetailsProvider>() is not GooglePlacesService provider)
+            return StatusCode(503, new { message = "Google Places is not enabled." });
+        try
+        {
+            var details = await provider.GetVisitorDetailsAsync(placeId, cancellationToken);
+            return details.HasValue ? Ok(details.Value) : StatusCode(503, new { message = "Place details are unavailable." });
+        }
+        catch (ValidationException) { return BadRequest("Invalid place identifier."); }
     }
 
     [HttpGet("discover/photo")]

@@ -1,3 +1,11 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Solo_Mate_backend.Data;
+using Solo_Mate_backend.Repositories.ConnectMe;
+using Solo_Mate_backend.Services.Authentication;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
 using Solo_Mate_backend.Interfaces.Services.ServiceProviders;
@@ -63,7 +71,63 @@ public sealed class MediaService(IMediaRepository repository, IServiceProvider s
     public async Task<MediaFile?> OpenProfilePhotoAsync(Guid userId, CancellationToken cancellationToken)
     {
         var (found, key) = await repository.GetProfilePhotoKeyAsync(userId, cancellationToken);
-        return !found || key is null ? null : await OpenAsync(key, cancellationToken);
+        if (!found || key is null) return null;
+        if (key.StartsWith("profile-photo-v1/", StringComparison.Ordinal))
+            return await OpenLegacyProfilePhotoAsync(userId, key, cancellationToken);
+
+        // Do not pass unknown or other users' keys to private file storage.
+        var prefix = $"profiles/{userId:N}/photo/";
+        if (!key.StartsWith(prefix, StringComparison.Ordinal) ||
+            key.Length != prefix.Length + 32 ||
+            !Guid.TryParseExact(key[prefix.Length..], "N", out _)) return null;
+        return await OpenAsync(key, cancellationToken);
+    }
+
+    private async Task<MediaFile?> OpenLegacyProfilePhotoAsync(
+        Guid userId, string key, CancellationToken cancellationToken)
+    {
+        const string prefix = "profile-photo-v1/";
+        const int maxBytes = 512 * 1024;
+        if (key.Length != prefix.Length + 32 ||
+            !Guid.TryParseExact(key[prefix.Length..], "N", out var photoId)) return null;
+
+        // Preserve the original Development-only location and traveler privacy rules.
+        var host = services.GetService<IWebHostEnvironment>();
+        var configuredRoot = services.GetService<IConfiguration>()?["ProfilePhotos:LocalDirectory"];
+        if (host is null || !host.IsDevelopment() || string.IsNullOrWhiteSpace(configuredRoot) ||
+            !Path.IsPathFullyQualified(configuredRoot)) return null;
+        var root = Path.GetFullPath(configuredRoot);
+        var contentRoot = Path.GetFullPath(host.ContentRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var comparableRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (comparableRoot.Equals(contentRoot, StringComparison.OrdinalIgnoreCase) ||
+            comparableRoot.StartsWith(contentRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var principal = services.GetService<IHttpContextAccessor>()?.HttpContext?.User;
+        var subjects = principal?.FindAll(AuthConstants.JwtClaims.Subject).ToArray();
+        if (principal?.Identity?.IsAuthenticated != true || subjects is null || subjects.Length != 1 ||
+            !Guid.TryParseExact(subjects[0].Value, "D", out var actor) || actor == Guid.Empty) return null;
+        var db = services.GetService<AppDbContext>();
+        if (db is null) return null;
+        var discovery = new ConnectMeDiscoveryProjectionRepository(db);
+        try
+        {
+            await discovery.EnsureEligibleActorAsync(actor, cancellationToken);
+            if (actor != userId && await discovery.GetAuthorizedProfileAsync(actor, userId, cancellationToken) is null)
+                return null;
+            var path = Path.Combine(root, photoId.ToString("N") + ".jpg");
+            if (!File.Exists(path)) return null;
+            // Bound memory use even if an external local process changes the file.
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length <= 0 || file.Length > maxBytes) return null;
+            var bytes = new byte[(int)file.Length];
+            await file.ReadExactlyAsync(bytes, cancellationToken);
+            if (ImageFileRules.Detect(bytes) != "image/jpeg") return null;
+            if (actor != userId && await discovery.GetAuthorizedProfileAsync(actor, userId, cancellationToken) is null)
+                return null;
+            return new MediaFile(new MemoryStream(bytes, writable: false), "image/jpeg");
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     public async Task<IReadOnlyList<PlacePhotoDto>> ListPlacePhotosAsync(Guid attractionId, CancellationToken cancellationToken)

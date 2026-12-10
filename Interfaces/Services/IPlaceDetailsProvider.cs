@@ -16,6 +16,9 @@ public sealed record PlaceDetailsResult
     public double? Longitude { get; init; }
     public string? GoogleMapsUri { get; init; }
     public PlacePhoto? Photo { get; init; }
+    public double? Rating { get; init; }
+    public int? UserRatingCount { get; init; }
+    public string? BusinessStatus { get; init; }
     public IReadOnlyList<PlaceAttribution> Attributions { get; init; } = Array.Empty<PlaceAttribution>();
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     public DateTimeOffset RetrievedAtUtc { get; init; }

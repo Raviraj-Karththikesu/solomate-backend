@@ -255,6 +255,30 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         return false;
     }
 
+    // Rich details are fetched only for an explicitly opened place. Keep the
+    // existing discovery, routing and catalogue masks unchanged.
+    public async Task<JsonElement?> GetVisitorDetailsAsync(string placeId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(placeId) || placeId.Length > 512 ||
+            !placeId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            throw new ValidationException("Invalid place identifier.");
+
+        const string mask = "id,displayName,formattedAddress,primaryTypeDisplayName,googleMapsUri,attributions,photos," +
+            "rating,userRatingCount,businessStatus,currentOpeningHours,regularOpeningHours,priceLevel,priceRange," +
+            "nationalPhoneNumber,internationalPhoneNumber,websiteUri,accessibilityOptions,editorialSummary,reviews," +
+            "dineIn,takeout,delivery,reservable,servesBreakfast,servesLunch,servesDinner,servesVegetarianFood,parkingOptions";
+        var url = $"{GoogleMapsOptions.PlacesBase}places/{Uri.EscapeDataString(placeId)}" +
+                  $"?languageCode={Uri.EscapeDataString(options.LanguageCode)}&regionCode={Uri.EscapeDataString(options.RegionCode)}";
+        var (_, root, _) = await SendAsync(new HttpRequestMessage(HttpMethod.Get, url), mask, cancellationToken);
+        using (root)
+        {
+            if (root is null || root.RootElement.ValueKind != JsonValueKind.Object ||
+                !root.RootElement.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
+                !string.Equals(id.GetString(), placeId, StringComparison.Ordinal)) return null;
+            return root.RootElement.Clone();
+        }
+    }
+
     public async Task<PlaceDetailsResult> GetPlaceAsync(string placeId, CancellationToken cancellationToken = default)
     {
         // Place IDs are opaque provider tokens: allow only URL-safe characters.
@@ -280,8 +304,12 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         double radiusMeters, string? pageToken, CancellationToken cancellationToken = default) =>
         SearchCoreAsync(textQuery, latitude, longitude, radiusMeters, pageToken, true, cancellationToken);
 
+    public Task<PlaceSearchResult> SearchRecommendedAsync(string textQuery, double latitude, double longitude,
+        double radiusMeters, string? pageToken, CancellationToken cancellationToken = default) =>
+        SearchCoreAsync(textQuery, latitude, longitude, radiusMeters, pageToken, true, cancellationToken, recommended: true);
+
     private async Task<PlaceSearchResult> SearchCoreAsync(string textQuery, double? biasLatitude, double? biasLongitude,
-        double? biasRadiusMeters, string? pageToken, bool paged, CancellationToken cancellationToken)
+        double? biasRadiusMeters, string? pageToken, bool paged, CancellationToken cancellationToken, bool recommended = false)
     {
         if (string.IsNullOrWhiteSpace(textQuery) || textQuery.Length > 200)
             throw new ValidationException("Search text must contain 1 to 200 characters.");
@@ -295,6 +323,15 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
             ["textQuery"] = textQuery.Trim(), ["languageCode"] = options.LanguageCode, ["regionCode"] = options.RegionCode,
             ["pageSize"] = paged ? 20 : 10
         };
+        if (recommended)
+        {
+            body["minRating"] = 4.0;
+            if (textQuery == "tourist attractions")
+            {
+                body["includedType"] = "tourist_attraction";
+                body["strictTypeFiltering"] = true;
+            }
+        }
         if (!string.IsNullOrWhiteSpace(pageToken)) body["pageToken"] = pageToken;
         // For paginated discovery the rectangle restricts the returned region; the
         // controller then applies the exact circular distance limit. Sri Lanka is
@@ -323,7 +360,9 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
         {
             Content = JsonContent.Create(body)
         };
-        var (status, root, warning) = await SendAsync(request, paged ? SearchMask + ",places.attributions,places.photos,nextPageToken" : SearchMask, cancellationToken);
+        var mask = paged ? SearchMask + ",places.attributions,places.photos,nextPageToken" : SearchMask;
+        if (recommended) mask += ",places.rating,places.userRatingCount,places.businessStatus";
+        var (status, root, warning) = await SendAsync(request, mask, cancellationToken);
         using (root)
         {
             if (root is null)
@@ -388,6 +427,9 @@ public sealed class GooglePlacesService(IHttpClientFactory httpClients, GoogleMa
             GoogleMapsUri = place.TryGetProperty("googleMapsUri", out var uri) ? uri.GetString() : null,
             Attributions = ReadAttributions(place),
             Photo = ReadPhoto(place),
+            Rating = place.TryGetProperty("rating", out var rating) && rating.ValueKind == JsonValueKind.Number && rating.TryGetDouble(out var score) ? score : null,
+            UserRatingCount = place.TryGetProperty("userRatingCount", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var reviews) ? reviews : null,
+            BusinessStatus = place.TryGetProperty("businessStatus", out var status) && status.ValueKind == JsonValueKind.String ? status.GetString() : null,
             RetrievedAtUtc = clock.GetUtcNow()
         };
     }
