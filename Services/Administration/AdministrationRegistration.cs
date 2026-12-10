@@ -34,6 +34,9 @@ public static class AdministrationRegistration
         services.AddScoped<IAdminCategoryRepository, AdminCategoryRepository>();
         services.AddScoped<IAdminCategoryService, AdminCategoryService>();
         services.AddScoped<IAdminPlaceService, AdminPlaceService>();
+        services.AddScoped<IAdminHelpService, AdminHelpService>();
+        services.AddScoped<IAdminNotificationService, AdminNotificationService>();
+        services.AddScoped<IAdminAnnouncementService, AdminAnnouncementService>();
         return services;
     }
 }

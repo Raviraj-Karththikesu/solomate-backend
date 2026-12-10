@@ -28,6 +28,11 @@ public sealed class AdminPlacesController(IAdminPlaceService service) : Controll
     public async Task<ActionResult<IReadOnlyList<AdminDistrictDto>>> Districts(CancellationToken ct) =>
         Ok(await service.ListDistrictsAsync(User, ct));
 
+    /// <summary>Active interests for the place form's tag picker.</summary>
+    [HttpGet("interests")]
+    public async Task<ActionResult<IReadOnlyList<AdminInterestDto>>> Interests(CancellationToken ct) =>
+        Ok(await service.ListInterestsAsync(User, ct));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<AdminPlaceDto>> Get(Guid id, CancellationToken ct) =>
         Ok(await service.GetAsync(User, id, ct));
