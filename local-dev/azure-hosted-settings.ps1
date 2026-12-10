@@ -116,6 +116,8 @@ $s['Administration__ApprovedReportOrigins__1'] = 'ConnectMe'   # reports travele
 $s['HelpMe__Enabled'] = 'true'
 $s['HelpMe__Categories__0'] = 'DIRECTIONS'; $s['HelpMe__Categories__1'] = 'TRANSPORT'; $s['HelpMe__Categories__2'] = 'LANGUAGE'
 $s['HelpMe__Urgencies__0'] = 'NORMAL'; $s['HelpMe__Urgencies__1'] = 'URGENT'
+$s['HelpMe__MatchingWorker__Enabled'] = 'true'   # without it only the first search round runs
+$s['HelpMe__Matching__SearchRadiiKm__0'] = '5'; $s['HelpMe__Matching__SearchRadiiKm__1'] = '20'; $s['HelpMe__Matching__SearchRadiiKm__2'] = '40'
 
 $s['HomeProfileSettingsDemo__Enabled'] = 'true'
 $s['ConnectMe__Enabled'] = 'true'
