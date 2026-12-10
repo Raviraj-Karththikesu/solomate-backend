@@ -26,7 +26,7 @@ public static class HelpMeServiceRegistration
         var producer = configuration.GetValue<bool>("Notifications:Enabled") &&
                        configuration.GetValue<bool>("Notifications:HelpMeProducerEnabled");
 
-        var options = new HelpMeModuleOptions(categories, urgencies, HelpMeMatchingDefaults.Create(), producer);
+        var options = new HelpMeModuleOptions(categories, urgencies, HelpMeMatchingDefaults.Create(configuration), producer);
         services.AddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
 
