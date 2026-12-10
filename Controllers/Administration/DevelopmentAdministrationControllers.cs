@@ -11,7 +11,7 @@ internal sealed class DevelopmentAdministrationControllers : IApplicationFeature
         Type[] controllers = [typeof(AdminDashboardController), typeof(AdminUsersController),
             typeof(AdminReportsController), typeof(AdminAuditController), typeof(AdminProvidersController),
             typeof(AdminListingsController), typeof(AdminPlacesController), typeof(AdminHelpController),
-            typeof(AdminNotificationsController)];
+            typeof(AdminNotificationsController), typeof(AdminAnnouncementsController)];
 
         foreach (var controller in controllers)
         {
