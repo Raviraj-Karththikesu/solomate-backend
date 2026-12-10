@@ -227,6 +227,25 @@ public sealed class HelpMeController(
         return Ok(rows);
     }
 
+    // The signed-in traveler's average star rating as a helper: only stars the
+    // person they helped gave after the request was completed. Read-only; no
+    // rater identities or comments.
+    [HttpGet("helpers/rating-summary")]
+    public async Task<IActionResult> RatingSummary([FromServices] AppDbContext db,
+        [FromServices] HelpMeOperationRunner runner, CancellationToken ct)
+    {
+        var actor = await runner.GetActorAsync(UserId(), ct);
+        var stars = await (from f in db.HelpFeedbacks.AsNoTracking()
+                           join r in db.HelpRequests.AsNoTracking() on f.HelpRequestId equals r.Id
+                           where f.HelperUserId == actor.UserId && f.RaterUserId == r.RequesterUserId
+                           select f.Stars).ToListAsync(ct);
+        return Ok(new
+        {
+            averageStars = stars.Count == 0 ? (double?)null : Math.Round(stars.Average(), 1),
+            ratingCount = stars.Count
+        });
+    }
+
     [HttpGet("assignments/{assignmentId:guid}")]
     public async Task<ActionResult<AssignmentResponseDto>> GetAssignment(Guid assignmentId, CancellationToken cancellationToken) =>
         Ok(await assignments.GetAsync(UserId(), assignmentId, cancellationToken));
