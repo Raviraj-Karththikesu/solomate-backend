@@ -25,6 +25,19 @@ public sealed class AdminPlaceDto
     public int? DefaultVisitMinutes { get; init; }
     public string? HoursSource { get; init; }
     public bool IsActive { get; init; }
+
+    /// <summary>Interest tags travelers filter by in Trip Planning.</summary>
+    public IReadOnlyList<AdminInterestDto> Interests { get; set; } = [];
+
+    /// <summary>How many photos travelers see for this place.</summary>
+    public int PhotoCount { get; set; }
+}
+
+/// <summary>An active interest an administrator can tag a place with.</summary>
+public sealed class AdminInterestDto
+{
+    public Guid InterestId { get; init; }
+    public string Name { get; init; } = string.Empty;
 }
 
 public sealed class AdminPlaceWriteRequest
@@ -53,6 +66,15 @@ public sealed class AdminPlaceWriteRequest
     /// <summary>Free text opening hours, e.g. "06:00-19:00".</summary>
     [StringLength(500)]
     public string? HoursSource { get; init; }
+
+    /// <summary>
+    /// The place's interest tags. Null leaves the current tags unchanged (older admin
+    /// clients do not send it); an empty list removes every tag.
+    /// </summary>
+    [MaxLength(MaxInterests)]
+    public IReadOnlyList<Guid>? InterestIds { get; init; }
+
+    public const int MaxInterests = 20;
 }
 
 public sealed class AdminPlaceStatusRequest
@@ -69,6 +91,15 @@ public sealed class AdminPlaceQuery
     public Guid? DistrictId { get; init; }
 
     public bool? IsActive { get; init; }
+
+    /// <summary>Only places tagged with this interest.</summary>
+    public Guid? InterestId { get; init; }
+
+    /// <summary>True: only places with no interest tags (they never match an interest filter).</summary>
+    public bool? MissingInterests { get; init; }
+
+    /// <summary>True: only places with no photos.</summary>
+    public bool? MissingPhotos { get; init; }
 
     [Range(1, int.MaxValue)]
     public int Page { get; init; } = 1;
@@ -87,6 +118,8 @@ public sealed class AdminDistrictDto
 public interface IAdminPlaceService
 {
     Task<IReadOnlyList<AdminDistrictDto>> ListDistrictsAsync(ClaimsPrincipal principal, CancellationToken ct);
+
+    Task<IReadOnlyList<AdminInterestDto>> ListInterestsAsync(ClaimsPrincipal principal, CancellationToken ct);
 
     Task<PagedResult<AdminPlaceDto>> ListAsync(ClaimsPrincipal principal, AdminPlaceQuery query, CancellationToken ct);
 
@@ -174,6 +207,19 @@ public sealed class AdminPlaceService(
         {
             rows = rows.Where(p => p.IsActive == query.IsActive);
         }
+        if (query.InterestId.HasValue)
+        {
+            rows = rows.Where(p => db.AttractionInterests.Any(ai =>
+                ai.AttractionId == p.AttractionId && ai.InterestId == query.InterestId));
+        }
+        if (query.MissingInterests == true)
+        {
+            rows = rows.Where(p => !db.AttractionInterests.Any(ai => ai.AttractionId == p.AttractionId));
+        }
+        if (query.MissingPhotos == true)
+        {
+            rows = rows.Where(p => !db.AttractionMedia.Any(m => m.AttractionId == p.AttractionId));
+        }
 
         var count = await rows.CountAsync(ct);
         var items = await rows
@@ -182,6 +228,7 @@ public sealed class AdminPlaceService(
             .Skip(checked((query.Page - 1) * query.PageSize))
             .Take(query.PageSize)
             .ToListAsync(ct);
+        await FillTagsAsync(items, ct);
 
         return new PagedResult<AdminPlaceDto>
         {
@@ -203,6 +250,17 @@ public sealed class AdminPlaceService(
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<AdminInterestDto>> ListInterestsAsync(ClaimsPrincipal principal, CancellationToken ct)
+    {
+        await AuthorizeAsync(principal, ct);
+
+        return await db.Interests.AsNoTracking()
+            .Where(i => i.IsActive)
+            .OrderBy(i => i.Name)
+            .Select(i => new AdminInterestDto { InterestId = i.InterestId, Name = i.Name })
+            .ToListAsync(ct);
+    }
+
     public async Task<AdminPlaceDto> GetAsync(ClaimsPrincipal principal, Guid id, CancellationToken ct)
     {
         await AuthorizeAsync(principal, ct);
@@ -211,8 +269,73 @@ public sealed class AdminPlaceService(
             throw new AdminRequestException(AdminFailure.InvalidInput);
         }
 
-        return await Projected().SingleOrDefaultAsync(p => p.AttractionId == id, ct)
+        var place = await Projected().SingleOrDefaultAsync(p => p.AttractionId == id, ct)
             ?? throw new NotFoundException("Place not found.");
+        await FillTagsAsync([place], ct);
+
+        return place;
+    }
+
+    /// <summary>Adds interest tags and photo counts to already-loaded places (two queries, not one per place).</summary>
+    private async Task FillTagsAsync(IReadOnlyList<AdminPlaceDto> places, CancellationToken ct)
+    {
+        if (places.Count == 0)
+        {
+            return;
+        }
+
+        var ids = places.Select(p => p.AttractionId).ToArray();
+        var tags = await (
+                from link in db.AttractionInterests.AsNoTracking()
+                join interest in db.Interests.AsNoTracking() on link.InterestId equals interest.InterestId
+                where ids.Contains(link.AttractionId)
+                orderby interest.Name
+                select new { link.AttractionId, interest.InterestId, interest.Name })
+            .ToListAsync(ct);
+        var photos = await db.AttractionMedia.AsNoTracking()
+            .Where(m => ids.Contains(m.AttractionId))
+            .GroupBy(m => m.AttractionId)
+            .Select(g => new { AttractionId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.AttractionId, x => x.Count, ct);
+
+        foreach (var place in places)
+        {
+            place.Interests = tags
+                .Where(t => t.AttractionId == place.AttractionId)
+                .Select(t => new AdminInterestDto { InterestId = t.InterestId, Name = t.Name })
+                .ToList();
+            place.PhotoCount = photos.GetValueOrDefault(place.AttractionId);
+        }
+    }
+
+    /// <summary>Replaces a place's interest tags; null keeps them. Unknown or inactive interests are rejected.</summary>
+    private async Task SetInterestsAsync(Guid attractionId, IReadOnlyList<Guid>? interestIds, CancellationToken ct)
+    {
+        if (interestIds is null)
+        {
+            return;
+        }
+
+        var wanted = interestIds.Distinct().ToArray();
+        if (wanted.Contains(Guid.Empty) || wanted.Length > AdminPlaceWriteRequest.MaxInterests)
+        {
+            throw new AdminRequestException(AdminFailure.InvalidInput);
+        }
+        var known = await db.Interests.AsNoTracking()
+            .CountAsync(i => wanted.Contains(i.InterestId) && i.IsActive, ct);
+        if (known != wanted.Length)
+        {
+            throw new AdminRequestException(AdminFailure.InvalidInput);
+        }
+
+        var current = await db.AttractionInterests
+            .Where(ai => ai.AttractionId == attractionId)
+            .ToListAsync(ct);
+        db.AttractionInterests.RemoveRange(current.Where(c => !wanted.Contains(c.InterestId)));
+        foreach (var id in wanted.Where(id => current.All(c => c.InterestId != id)))
+        {
+            db.AttractionInterests.Add(new AttractionInterest { AttractionId = attractionId, InterestId = id });
+        }
     }
 
     public async Task<AdminPlaceDto> CreateAsync(
@@ -240,6 +363,7 @@ public sealed class AdminPlaceService(
                 IsActive = true
             };
             db.Attractions.Add(place);
+            await SetInterestsAsync(place.AttractionId, request.InterestIds, ct);
 
             return place;
         }, ct);
@@ -271,6 +395,7 @@ public sealed class AdminPlaceService(
             place.Longitude = request.Longitude!.Value;
             place.DefaultVisitMinutes = request.DefaultVisitMinutes;
             place.HoursSource = Clean(request.HoursSource);
+            await SetInterestsAsync(place.AttractionId, request.InterestIds, ct);
 
             return place;
         }, ct);
@@ -344,8 +469,10 @@ public sealed class AdminPlaceService(
             await tx.CommitAsync(ct);
 
             var id = place.AttractionId;
+            var saved = await Projected().SingleAsync(p => p.AttractionId == id, ct);
+            await FillTagsAsync([saved], ct);
 
-            return await Projected().SingleAsync(p => p.AttractionId == id, ct);
+            return saved;
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 1205 or 2601 or 2627 })
         {
@@ -360,6 +487,10 @@ public sealed class AdminPlaceService(
             if (place is not null)
             {
                 db.Entry(place).State = EntityState.Detached;
+            }
+            foreach (var link in db.ChangeTracker.Entries<AttractionInterest>().ToList())
+            {
+                link.State = EntityState.Detached;
             }
         }
     }

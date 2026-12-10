@@ -1,4 +1,3 @@
-﻿
 using Solo_Mate_backend.DTOs.Administration;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
@@ -16,10 +15,7 @@ public sealed class AdminDashboardService
         _repository = repository;
     }
 
-    public async Task<DashboardSummaryDto> GetSummaryAsync(
-        CancellationToken cancellationToken = default)
-    {
-        return await _repository
-            .GetSummaryAsync(cancellationToken);
-    }
+    public Task<DashboardSummaryDto> GetSummaryAsync(
+        CancellationToken cancellationToken = default) =>
+        _repository.GetSummaryAsync(cancellationToken);
 }
