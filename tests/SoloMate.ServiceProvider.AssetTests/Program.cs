@@ -191,11 +191,15 @@ scenarios.Add(("media upload: validation, ownership, lifecycle, concurrency", as
     var otherVersion = await ListingVersion(otherListing);
     Check(await Fails(() => Asset(services, s => s.AddListingMediaAsync(otherUser, ownerListing, added.ListingVersion, File("x.png", "image/png", Png())))) == "NotFound",
         "another provider's listing -> 404");
-    var (_, _, pending) = await SeedProvider(listingStatus: "PendingReview");
+    var (_, _, pending) = await SeedProvider(listingStatus: "Rejected");
     var pendingOwner = await Query(db => db.ProviderListings.Where(l => l.ListingId == pending)
         .Select(l => db.ProviderProfiles.Where(p => p.ProviderId == l.ProviderId).Select(p => p.OwnerUserId).Single()).SingleAsync());
     Check(await Fails(() => Asset(services, async s => await s.AddListingMediaAsync(pendingOwner, pending, await ListingVersion(pending), File("x.png", "image/png", Png())))) == "Conflict",
-        "non-Draft listing -> 409 (same rule as listing edits)");
+        "rejected listing -> 409");
+    var (publishedUser, _, published) = await SeedProvider(listingStatus: "Published");
+    await Asset(services, async s => await s.AddListingMediaAsync(publishedUser, published, await ListingVersion(published), File("x.png", "image/png", Png())));
+    Check(await Query(db => db.ProviderListings.Where(l => l.ListingId == published).Select(l => l.Status).SingleAsync()) == "PendingReview",
+        "a new photo sends a published listing back to review");
     var (draftProfileUser, _, draftProfileListing) = await SeedProvider(profileStatus: "Draft");
     Check(await Fails(() => Asset(services, async s => await s.AddListingMediaAsync(draftProfileUser, draftProfileListing, await ListingVersion(draftProfileListing), File("x.png", "image/png", Png())))) == "Conflict",
         "provider not Approved -> 409");
