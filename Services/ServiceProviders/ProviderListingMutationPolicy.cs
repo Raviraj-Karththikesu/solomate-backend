@@ -41,6 +41,25 @@ internal static class ProviderListingMutationPolicy
     }
 
     /// <summary>
+    /// Photos stay editable after submission and publishing (a published listing goes back
+    /// to review when one is added); rejected and suspended listings stay closed.
+    /// </summary>
+    public static void RequireMediaChangeAllowed(
+        string? providerStatus,
+        string? currentStatus)
+    {
+        RequireApprovedProvider(providerStatus);
+
+        if (currentStatus is not ("Draft" or "PendingReview" or "Published"
+            or "ChangesRequested" or "Unpublished"))
+        {
+            throw new ProviderOperationException(
+                ProviderOperationError.Conflict,
+                "Photos cannot be changed in the current listing status.");
+        }
+    }
+
+    /// <summary>
     /// Submission rules: Draft, ChangesRequested or Unpublished listings of an approved
     /// provider, with a description and a place so reviewers and travelers have the basics.
     /// </summary>

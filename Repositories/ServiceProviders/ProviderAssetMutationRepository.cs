@@ -24,6 +24,8 @@ public sealed class ProviderAssetMutationRepository(AppDbContext context) : IPro
         {
             var (_, listing, expected) = await RequireEditableListingAsync(db, authenticatedUserId, listingId, expectedVersion, token);
             await RequireCapacityAsync(db, listing.ListingId, maximumMediaPerListing, token);
+            // A new photo on a live listing is seen by an administrator before travelers see it.
+            if (listing.Status == "Published") listing.Status = "PendingReview";
             var next = (await db.ListingMedia.Where(m => m.ListingId == listing.ListingId)
                 .MaxAsync(m => (int?)m.SortOrder, token) ?? -1) + 1;
             var media = new ListingMedia
@@ -89,7 +91,7 @@ public sealed class ProviderAssetMutationRepository(AppDbContext context) : IPro
             };
         }, cancellationToken);
 
-    // Same rules as listing edits: approved provider, owned Draft listing, current version.
+    // Approved provider, owned listing that is not rejected or suspended, current version.
     private static async Task<(ProviderProfile Profile, ProviderListing Listing, byte[] Expected)> RequireEditableListingAsync(
         AppDbContext db, Guid userId, Guid listingId, string expectedVersion, CancellationToken token)
     {
@@ -100,7 +102,7 @@ public sealed class ProviderAssetMutationRepository(AppDbContext context) : IPro
             .SingleOrDefaultAsync(l => l.ListingId == listingId && l.ProviderId == profile.ProviderId, token)
             ?? throw new ProviderOperationException(ProviderOperationError.NotFound, "Listing not found.");
         var expected = ProviderConcurrencyRules.RequireMatch(expectedVersion, listing.RowVersion);
-        ProviderListingMutationPolicy.RequireUpdateAllowed(profile.Status, listing.Status, hasChanges: true);
+        ProviderListingMutationPolicy.RequireMediaChangeAllowed(profile.Status, listing.Status);
         return (profile, listing, expected);
     }
 

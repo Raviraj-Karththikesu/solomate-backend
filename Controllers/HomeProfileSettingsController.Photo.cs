@@ -172,4 +172,33 @@ public sealed partial class HomeProfileSettingsController
         RemoveStoredPhoto(root, previous);
         return NoContent();
     }
+
+    [HttpDelete("profile/photo")]
+    public async Task<IActionResult> DeletePhoto([FromServices] AppDbContext db,
+        [FromServices] IWebHostEnvironment host, [FromServices] IConfiguration config,
+        CancellationToken ct)
+    {
+        var root = PhotoRoot(host, config);
+        if (root is null) return StatusCode(503);
+        var actor = PhotoActor();
+        if (actor is null) return Unauthorized();
+        if (!await PhotoEligible(db, actor.Value, ct)) return Forbid();
+        var profile = await db.Profiles.SingleOrDefaultAsync(p => p.UserId == actor.Value, ct);
+        if (profile is null) return NotFound();
+        var previous = profile.PhotoMediaKey;
+        if (previous is not null && PhotoPath(root, previous) is null)
+        {
+            // Photos uploaded through the media service live outside the avatar folder.
+            if (!previous.StartsWith($"profiles/{actor.Value:N}/photo/", StringComparison.Ordinal)) return Conflict();
+            var media = HttpContext.RequestServices.GetRequiredService<Solo_Mate_backend.Interfaces.Services.IMediaService>();
+            await media.RemoveProfilePhotoAsync(actor.Value, ct);
+            return NoContent();
+        }
+        profile.PhotoMediaKey = null;
+        profile.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict(); }
+        RemoveStoredPhoto(root, previous);
+        return NoContent();
+    }
 }
