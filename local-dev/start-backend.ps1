@@ -162,6 +162,10 @@ $env:Administration__ApprovedReportOrigins__1 = 'ConnectMe'  # reports travelers
 $env:HelpMe__Enabled = 'true'
 $env:HelpMe__Categories__0 = 'DIRECTIONS'; $env:HelpMe__Categories__1 = 'TRANSPORT'; $env:HelpMe__Categories__2 = 'LANGUAGE'
 $env:HelpMe__Urgencies__0 = 'NORMAL'; $env:HelpMe__Urgencies__1 = 'URGENT'
+# Without the worker only the first (smallest) search round ever runs.
+$env:HelpMe__MatchingWorker__Enabled = 'true'
+# Search widens round by round: 5 km, then 20 km, then 40 km.
+$env:HelpMe__Matching__SearchRadiiKm__0 = '5'; $env:HelpMe__Matching__SearchRadiiKm__1 = '20'; $env:HelpMe__Matching__SearchRadiiKm__2 = '40'
 # Every traveler module on this one local database (Development-only guard override).
 $env:LocalRuntime__DatabaseName = $db
 $env:HomeProfileSettingsDemo__Enabled = 'true'

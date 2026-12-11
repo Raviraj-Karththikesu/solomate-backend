@@ -72,6 +72,21 @@ scenarios.Add(("registration fails closed", async () =>
     await Task.CompletedTask;
 }));
 
+scenarios.Add(("search distances come from configuration", async () =>
+{
+    double[] Radii(Dictionary<string, string?>? overrides)
+    {
+        using var built = Fixture.BuildServices(connection, clock, overrides);
+        return built.GetRequiredService<HelpMeModuleOptions>().Matching.SearchRadiiKm.ToArray();
+    }
+    Check(Radii(null).SequenceEqual(new[] { 2.0, 5.0, 10.0 }), "default search distances 2/5/10 km");
+    var wide = Radii(new() { ["HelpMe:Matching:SearchRadiiKm:0"] = "5", ["HelpMe:Matching:SearchRadiiKm:1"] = "20", ["HelpMe:Matching:SearchRadiiKm:2"] = "40" });
+    Check(wide.SequenceEqual(new[] { 5.0, 20.0, 40.0 }), "configured search distances 5/20/40 km");
+    try { Radii(new() { ["HelpMe:Matching:SearchRadiiKm:0"] = "20", ["HelpMe:Matching:SearchRadiiKm:1"] = "5" }); Check(false, "accepted shrinking distances"); }
+    catch (ArgumentException) { Check(true, "shrinking search distances rejected"); }
+    await Task.CompletedTask;
+}));
+
 // ---------------- HT-01 / HT-02 create + eligibility ----------------
 Guid ht01Request = Guid.Empty, ht01Helper = Guid.Empty, ht01Requester = Guid.Empty;
 scenarios.Add(("HT-01/HT-02 create and eligibility filtering", async () =>
