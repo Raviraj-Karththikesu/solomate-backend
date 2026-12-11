@@ -79,9 +79,10 @@ public sealed class AdministrationDatabaseGuard
             try
             {
                 using var command = connection.CreateCommand();
-                command.CommandText = """
-                    SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ServerName')), DB_NAME(), database_guid
-                    FROM sys.database_recovery_status WHERE database_id = DB_ID() AND database_id > 4
+                command.CommandText = Solo_Mate_backend.Configurations.HostedDatabase.DatabaseGuidSql + """
+
+                    SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ServerName')), DB_NAME(), @guid
+                    WHERE DB_ID() > 4 AND @guid IS NOT NULL
                     """;
                 await using (var reader = await command.ExecuteReaderAsync(ct))
                 {

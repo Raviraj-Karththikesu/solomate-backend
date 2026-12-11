@@ -77,6 +77,10 @@ var jwtEnabled = builder.Configuration.GetValue<bool>("Jwt:Enabled");
 var localRuntimeDatabase = Solo_Mate_backend.Configurations.LocalRuntimeDatabase.Resolve(
     builder.Configuration, builder.Environment.IsDevelopment());
 
+// Development-only opt-in hosted database (see HostedDatabase); unset by default.
+Solo_Mate_backend.Configurations.HostedDatabase.Configure(
+    builder.Configuration, builder.Environment.IsDevelopment());
+
 if (jwtEnabled)
 {
     if (!builder.Environment.IsDevelopment())
@@ -309,15 +313,11 @@ if (profileDemoEnabled)
             ?? throw new InvalidOperationException(
                 "Demo database connection is missing."));
 
-    if (!string.Equals(
-            demoConnection.DataSource,
-            @"(localdb)\MSSQLLocalDB",
-            StringComparison.OrdinalIgnoreCase) ||
+    if (!Solo_Mate_backend.Configurations.HostedDatabase.IsApprovedTarget(demoConnection) ||
         !string.Equals(
             demoConnection.InitialCatalog,
             localRuntimeDatabase ?? "SoloMateDb_ProfileIntegration_e31526b_Recovery",
             StringComparison.OrdinalIgnoreCase) ||
-        !demoConnection.IntegratedSecurity ||
         !string.IsNullOrEmpty(demoConnection.AttachDBFilename))
     {
         throw new InvalidOperationException(
@@ -352,7 +352,24 @@ var app = builder.Build();
 // Verify the database before opening the HTTP listener. Never apply migrations here.
 if (tripPlanningEnabled)
 {
-    await TripPlanningRuntimeGuard.VerifyDatabaseAsync(app.Services, app.Configuration);
+    // A serverless Azure SQL database that auto-paused answers "not currently
+    // available" while it resumes; wait for it instead of failing startup.
+    // Identity and migration mismatches still fail immediately.
+    var resumeDeadline = DateTime.UtcNow.AddSeconds(90);
+    while (true)
+    {
+        try
+        {
+            await TripPlanningRuntimeGuard.VerifyDatabaseAsync(app.Services, app.Configuration);
+            break;
+        }
+        catch (Exception ex) when (DateTime.UtcNow < resumeDeadline &&
+            (ex as Microsoft.Data.SqlClient.SqlException ?? ex.InnerException as Microsoft.Data.SqlClient.SqlException)
+                is { Number: 40613 or 40197 or 40501 or 49918 or 49919 or 49920 or 4060 or -2 })
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
 }
 
 if (connectMeEnabled)

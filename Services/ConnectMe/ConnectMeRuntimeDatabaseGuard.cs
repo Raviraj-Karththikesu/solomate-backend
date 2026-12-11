@@ -49,15 +49,13 @@ public static class ConnectMeRuntimeDatabaseGuard
         var settings = new SqlConnectionStringBuilder(
             connection.ConnectionString);
 
-        if (!string.Equals(
-                settings.DataSource,
-                ApprovedServer,
-                StringComparison.OrdinalIgnoreCase) ||
+        if (!Solo_Mate_backend.Configurations.HostedDatabase.IsApprovedTarget(
+                settings,
+                ApprovedServer) ||
             !string.Equals(
                 settings.InitialCatalog,
                 approvedDatabase,
                 StringComparison.Ordinal) ||
-            !settings.IntegratedSecurity ||
             !string.IsNullOrWhiteSpace(
                 settings.AttachDBFilename) ||
             !string.IsNullOrWhiteSpace(

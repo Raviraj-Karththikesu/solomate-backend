@@ -60,9 +60,13 @@ public static class TripPlanningRuntimeGuard
         string? approvedName = configuration["TripPlanning:ApprovedDatabaseName"];
         string? approvedServer = configuration["TripPlanning:ApprovedDatabaseServer"];
 
+        // The approved server is LocalDB, or the opt-in hosted server (see HostedDatabase).
+        bool hosted = Solo_Mate_backend.Configurations.HostedDatabase.ApprovedServer is { } hostedServer &&
+            string.Equals(approvedServer, hostedServer, StringComparison.OrdinalIgnoreCase);
+
         if (string.IsNullOrWhiteSpace(approvedName) ||
             ForbiddenDatabases.Contains(approvedName, StringComparer.OrdinalIgnoreCase) ||
-            !string.Equals(approvedServer, @"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase) ||
+            !(hosted || string.Equals(approvedServer, @"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase)) ||
             string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("An approved isolated LocalDB target is required.");
 
@@ -73,9 +77,13 @@ public static class TripPlanningRuntimeGuard
             throw new InvalidOperationException("Invalid Trip Planning database configuration.");
         }
 
-        if (!string.Equals(sql.DataSource, approvedServer, StringComparison.OrdinalIgnoreCase) ||
+        bool targetApproved = hosted
+            ? Solo_Mate_backend.Configurations.HostedDatabase.IsHostedTarget(sql)
+            : string.Equals(sql.DataSource, approvedServer, StringComparison.OrdinalIgnoreCase) && sql.IntegratedSecurity;
+
+        if (!targetApproved ||
             !string.Equals(sql.InitialCatalog, approvedName, StringComparison.Ordinal) ||
-            !sql.IntegratedSecurity || !string.IsNullOrEmpty(sql.AttachDBFilename) ||
+            !string.IsNullOrEmpty(sql.AttachDBFilename) ||
             !string.IsNullOrEmpty(sql.FailoverPartner) || sql.UserInstance)
             throw new InvalidOperationException("Trip Planning database target is not the approved isolated LocalDB.");
 
@@ -109,10 +117,8 @@ public static class TripPlanningRuntimeGuard
             // dropped and recreated under the same name. Fail closed if the
             // recovery identity is missing, inaccessible or different.
             await using var identityCommand = connection.CreateCommand();
-            identityCommand.CommandText = @"
-                SELECT database_guid
-                FROM sys.database_recovery_status
-                WHERE database_id = DB_ID();";
+            identityCommand.CommandText =
+                Solo_Mate_backend.Configurations.HostedDatabase.DatabaseGuidSql + "\nSELECT @guid;";
 
             var identity = await identityCommand.ExecuteScalarAsync(cancellationToken);
             if (identity is not Guid actualDatabaseGuid ||
