@@ -41,7 +41,7 @@ public sealed class AdminUserRepository
             var keyword = filter.Search.Trim();
 
             query = query.Where(user =>
-                user.FullName.Contains(keyword) || user.Email.Contains(keyword));
+                user.FullName.Contains(keyword));
         }
 
         // Filter by user role
@@ -125,7 +125,6 @@ public sealed class AdminUserRepository
             {
                 user.UserId,
                 user.FullName,
-                user.Email,
                 user.Role,
                 user.IsActive,
                 user.IsEmailVerified,
@@ -142,7 +141,6 @@ public sealed class AdminUserRepository
         {
             UserId = user.UserId,
             FullName = user.FullName,
-            Email = user.Email,
             Role = user.Role.ToString(),
             IsActive = user.IsActive,
             IsEmailVerified = user.IsEmailVerified,
