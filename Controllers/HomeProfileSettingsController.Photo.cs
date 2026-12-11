@@ -86,7 +86,27 @@ public sealed partial class HomeProfileSettingsController
         var key = await db.Profiles.AsNoTracking().Where(p => p.UserId == target)
             .Select(p => p.PhotoMediaKey).SingleOrDefaultAsync(ct);
         var path = PhotoPath(root, key);
-        if (path is null || !System.IO.File.Exists(path)) return NoContent();
+        if (path is null)
+        {
+            if (key is null || !key.StartsWith($"profiles/{target:N}/photo/", StringComparison.Ordinal))
+                return NoContent();
+            try
+            {
+                var media = HttpContext.RequestServices.GetRequiredService<Solo_Mate_backend.Interfaces.Services.IMediaService>();
+                var photo = await media.OpenProfilePhotoAsync(target, ct);
+                if (photo is null) return NoContent();
+                await using var content = photo.Content;
+                if (!content.CanSeek || content.Length <= 0 || content.Length > PhotoLimit) return NoContent();
+                var bytes = new byte[(int)content.Length];
+                await content.ReadExactlyAsync(bytes, ct);
+                if (target != actor.Value && await new ConnectMeDiscoveryProjectionRepository(db)
+                    .GetAuthorizedProfileAsync(actor.Value, target, ct) is null) return NotFound();
+                return Ok(new { base64 = Convert.ToBase64String(bytes) });
+            }
+            catch (Solo_Mate_backend.Services.Media.MediaException) { return NoContent(); }
+            catch (IOException) { return NoContent(); }
+        }
+        if (!System.IO.File.Exists(path)) return NoContent();
         try
         {
             var info = new FileInfo(path);
@@ -149,28 +169,6 @@ public sealed partial class HomeProfileSettingsController
         profile.UpdatedAtUtc = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { RemoveStoredPhoto(root, key); return Conflict(); }
-        RemoveStoredPhoto(root, previous);
-        return NoContent();
-    }
-
-    [HttpDelete("profile/photo")]
-    public async Task<IActionResult> DeletePhoto([FromServices] AppDbContext db,
-        [FromServices] IWebHostEnvironment host, [FromServices] IConfiguration config,
-        CancellationToken ct)
-    {
-        var root = PhotoRoot(host, config);
-        if (root is null) return StatusCode(503);
-        var actor = PhotoActor();
-        if (actor is null) return Unauthorized();
-        if (!await PhotoEligible(db, actor.Value, ct)) return Forbid();
-        var profile = await db.Profiles.SingleOrDefaultAsync(p => p.UserId == actor.Value, ct);
-        if (profile is null) return NotFound();
-        var previous = profile.PhotoMediaKey;
-        if (previous is not null && PhotoPath(root, previous) is null) return Conflict();
-        profile.PhotoMediaKey = null;
-        profile.UpdatedAtUtc = DateTimeOffset.UtcNow;
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict(); }
         RemoveStoredPhoto(root, previous);
         return NoContent();
     }
