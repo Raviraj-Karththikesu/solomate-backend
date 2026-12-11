@@ -15,7 +15,8 @@ public interface ILocalLensRepository
         int page,
         int pageSize,
         CancellationToken cancellationToken = default,
-        Guid? attractionId = null);
+        Guid? attractionId = null,
+        LocalLensNearPoint? near = null);
 
     /// <summary>Storage key and content type of an image of a visible (published) listing, or null.</summary>
     Task<(string StorageKey, string MediaType)?> GetPublishedMediaAsync(
