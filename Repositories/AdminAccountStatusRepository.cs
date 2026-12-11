@@ -62,7 +62,7 @@ public sealed class AdminAccountStatusRepository(AppDbContext db, IAuthUnitOfWor
 
         var now = clock.GetUtcNow();
         var suspend = request.TargetStatus == "Restricted";
-        AccountRestriction restriction;
+        AccountRestriction? restriction;
         if (suspend)
         {
             restriction = new AccountRestriction
@@ -75,7 +75,10 @@ public sealed class AdminAccountStatusRepository(AppDbContext db, IAuthUnitOfWor
         }
         else
         {
-            restriction = open!;
+            restriction = open;
+        }
+        if (!suspend && restriction != null)
+        {
             var proof = AccountStatusPolicy.SuspensionCorrelation(target, restriction);
             if (now < restriction.CreatedAt || !await audit.HasSuspensionAsync(restriction, proof, ct))
                 throw new AdminRequestException(AdminFailure.Conflict);
@@ -92,8 +95,8 @@ public sealed class AdminAccountStatusRepository(AppDbContext db, IAuthUnitOfWor
         {
             ActorUserId = actor, TargetId = targetId, TargetType = AccountStatusPolicy.UserTarget, CreatedAt = now,
             Action = suspend ? AccountStatusPolicy.Suspended : AccountStatusPolicy.Reactivated,
-            CorrelationId = suspend ? AccountStatusPolicy.SuspensionCorrelation(target, restriction)
-                : restriction.RestrictionId.ToString("N")
+            CorrelationId = suspend ? AccountStatusPolicy.SuspensionCorrelation(target, restriction!)
+                : (restriction?.RestrictionId ?? Guid.NewGuid()).ToString("N")
         });
         return await users.GetUserByIdAsync(targetId, ct)
             ?? throw new AdminRequestException(AdminFailure.Conflict);
