@@ -26,6 +26,14 @@ public sealed class AdminProviderService(IAdminProviderRepository repository, IA
     public async Task<AdminProviderDto> GetAsync(ClaimsPrincipal principal, Guid id, CancellationToken ct) =>
         await repository.GetAsync(await ActorAsync(principal, ct), id, ct) ?? throw new NotFoundException("Provider not found.");
 
+    public async Task<AdminProviderDto> SetStatusAsync(ClaimsPrincipal principal, Guid id, AdminProviderStatusRequest request, CancellationToken ct)
+    {
+        var actor = await ActorAsync(principal, ct);
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), null, true) || string.IsNullOrWhiteSpace(request.Reason))
+            throw new AdminRequestException(AdminFailure.InvalidInput);
+        return await repository.SetStatusAsync(actor, id, request, ct) ?? throw new NotFoundException("Provider not found.");
+    }
+
     public async Task<AdminProviderDto> ReviewAsync(ClaimsPrincipal principal, Guid id, AdminProviderReviewRequest request, CancellationToken ct)
     {
         var actor = await ActorAsync(principal, ct);

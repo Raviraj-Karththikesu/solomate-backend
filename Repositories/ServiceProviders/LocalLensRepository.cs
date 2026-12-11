@@ -27,6 +27,8 @@ public sealed class LocalLensRepository : ILocalLensRepository
         where listing.Status == PublishedListing
               && provider.Status == ApprovedProvider
               && category.IsActive
+              // A deactivated provider's services are hidden until the account is active again.
+              && _context.Users.Any(u => u.UserId == provider.OwnerUserId && u.IsActive)
         select new LocalLensListingDto
         {
             ListingId = listing.ListingId,

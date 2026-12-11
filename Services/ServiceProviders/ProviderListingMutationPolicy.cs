@@ -32,11 +32,11 @@ internal static class ProviderListingMutationPolicy
 
         // No-op requests must satisfy the same eligibility
         // and lifecycle restrictions.
-        if (currentStatus != "Draft")
+        if (currentStatus is not ("Draft" or "ChangesRequested" or "Unpublished"))
         {
             throw new ProviderOperationException(
                 ProviderOperationError.Conflict,
-                "Only owned Draft listings can be edited.");
+                "Only listings that are a draft, need changes or are unpublished can be edited.");
         }
     }
 

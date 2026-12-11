@@ -20,6 +20,14 @@ public sealed class AdminListingsController(IAdminListingService service) : Cont
     public Task<AdminListingDto> Review(Guid id, [FromBody] AdminListingReviewRequest request, CancellationToken ct) =>
         service.ReviewAsync(User, id, request, ct);
 
+    [HttpPost("{id:guid}/status")]
+    public Task<AdminListingDto> SetStatus(Guid id, [FromBody] AdminListingStatusRequest request, CancellationToken ct) =>
+        service.SetStatusAsync(User, id, request, ct);
+
+    [HttpPut("{id:guid}")]
+    public Task<AdminListingDto> Update(Guid id, [FromBody] AdminListingUpdateRequest request, CancellationToken ct) =>
+        service.UpdateAsync(User, id, request, ct);
+
     /// <summary>A listing's image for the reviewer (pending listings are not public yet).</summary>
     [HttpGet("{id:guid}/media/{mediaId:guid}")]
     public async Task<IActionResult> Media(Guid id, Guid mediaId, [FromServices] IServiceProvider services, CancellationToken ct)

@@ -1,6 +1,7 @@
 using System.Data;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.DTOs.Administration;
 using Solo_Mate_backend.Enums;
@@ -13,12 +14,15 @@ namespace Solo_Mate_backend.Repositories;
 
 public sealed class AdminProviderRepository(AppDbContext db) : IAdminProviderRepository
 {
-    private static readonly Expression<Func<ProviderProfile, AdminProviderDto>> Projection =
-        p => new AdminProviderDto(p.ProviderId, p.BusinessName, p.Status, p.UpdatedAt, p.RowVersion);
+    private Expression<Func<ProviderProfile, AdminProviderDto>> Projection =>
+        p => new AdminProviderDto(p.ProviderId, p.BusinessName, p.Status, p.UpdatedAt, p.RowVersion,
+            p.OwnerUserId,
+            db.Users.Any(u => u.UserId == p.OwnerUserId && u.IsActive));
 
     private IQueryable<ProviderProfile> Eligible(Guid actor) =>
         db.ProviderProfiles.AsNoTracking().Where(p => p.OwnerUserId != actor && db.Users.Any(u =>
-            u.UserId == p.OwnerUserId && u.Role == UserRole.ServiceProvider && u.IsActive && u.IsEmailVerified)
+            // A deactivated owner's business stays visible so the administrator can still manage it.
+            u.UserId == p.OwnerUserId && u.Role == UserRole.ServiceProvider)
             && db.Users.Any(u => u.UserId == actor && u.Role == UserRole.SystemAdministrator && u.IsActive && u.IsEmailVerified));
 
     public async Task<PagedResult<AdminProviderDto>> ListAsync(Guid actor, AdminProviderQuery query, CancellationToken ct)
@@ -57,15 +61,54 @@ public sealed class AdminProviderRepository(AppDbContext db) : IAdminProviderRep
             if (!await eligible.AnyAsync(ct)) return null;
             throw new AdminRequestException(AdminFailure.Conflict);
         }
+        return await RecordAsync(tx, actor, id, eligible, request.Decision, request.Reason, request.ExpectedVersion,
+            "Provider" + request.Decision, now, ct);
+    }
+
+    // Which statuses an administrator may move a business from, and how the provider is told.
+    private static (string[] From, string Decision, string Action) Transition(string target) => target switch
+    {
+        "Suspended" => (["Approved"], "Rejected", "ProviderSuspended"),
+        "Approved" => (["Suspended", "Rejected", "ChangesRequested"], "Approved", "ProviderReinstated"),
+        "ChangesRequested" => (["Rejected", "Suspended"], "ChangesRequested", "ProviderReopened"),
+        _ => throw new AdminRequestException(AdminFailure.InvalidInput)
+    };
+
+    public async Task<AdminProviderDto?> SetStatusAsync(Guid actor, Guid id, AdminProviderStatusRequest request, CancellationToken ct)
+    {
+        var (from, decision, action) = Transition(request.TargetStatus);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (!await db.IsEligibleAsync(actor, ct)) throw new AdminRequestException(AdminFailure.Forbidden);
+
+        var now = DateTimeOffset.UtcNow;
+        var eligible = Eligible(actor).Where(p => p.ProviderId == id);
+        var changed = await eligible.Where(p => p.RowVersion == request.ExpectedVersion && from.Contains(p.Status))
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, request.TargetStatus).SetProperty(p => p.UpdatedAt, now), ct);
+        if (changed == 0)
+        {
+            if (!await eligible.AnyAsync(ct)) return null;
+            throw new AdminRequestException(AdminFailure.Conflict);
+        }
+
+        var reason = request.TargetStatus == "Suspended" ? "Suspended. " + request.Reason.Trim() : request.Reason;
+        return await RecordAsync(tx, actor, id, eligible, decision, reason.Length > 1000 ? reason[..1000] : reason,
+            request.ExpectedVersion, action, now, ct);
+    }
+
+    // Writes the decision the provider sees and the audit event, then commits.
+    private async Task<AdminProviderDto> RecordAsync(IDbContextTransaction tx, Guid actor, Guid id,
+        IQueryable<ProviderProfile> eligible, string decisionCode, string reason, byte[] expectedVersion,
+        string action, DateTimeOffset now, CancellationToken ct)
+    {
         var decision = new ProviderReviewDecision
         {
-            ProviderId = id, AdminUserId = actor, Decision = request.Decision, ExpectedVersion = request.ExpectedVersion,
-            Reason = request.Reason.Trim(), CreatedAt = now
+            ProviderId = id, AdminUserId = actor, Decision = decisionCode, ExpectedVersion = expectedVersion,
+            Reason = reason.Trim(), CreatedAt = now
         };
         var audit = new AdminAuditEvent
         {
             ActorUserId = actor, TargetType = "ProviderProfile", TargetId = id, CreatedAt = now,
-            Action = "Provider" + request.Decision
+            Action = action
         };
         try
         {

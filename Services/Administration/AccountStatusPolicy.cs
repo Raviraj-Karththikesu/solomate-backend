@@ -13,7 +13,9 @@ public sealed record AccountStatusPolicy(bool RestorationApproved = false)
 
     public void Validate(Guid actor, User target, UserStatusRequest request, AccountRestriction? open)
     {
-        if (actor == target.UserId || target.Role != UserRole.Traveler)
+        // Built-in chat accounts (@solomate.local) are not people; administrators cannot be suspended here.
+        if (actor == target.UserId || target.Role is not (UserRole.Traveler or UserRole.ServiceProvider) ||
+            target.Email.EndsWith("@solomate.local", StringComparison.OrdinalIgnoreCase))
             throw new AdminRequestException(AdminFailure.Forbidden);
         if (!ReportConcurrencyPolicy.VersionsMatch(target.RowVersion, request.ExpectedVersion))
             throw new AdminRequestException(AdminFailure.Conflict);
@@ -22,7 +24,8 @@ public sealed record AccountStatusPolicy(bool RestorationApproved = false)
         var suspend = request.TargetStatus == "Restricted";
         bool validTransition = suspend
             ? target.IsActive && open == null
-            : !target.IsActive && open != null && open.UserId == target.UserId && open.EndedAt == null;
+            // An account switched off without a recorded restriction (seeded or by hand) has nothing to end.
+            : !target.IsActive && (open == null || (open.UserId == target.UserId && open.EndedAt == null));
         if (!validTransition)
             throw new AdminRequestException(AdminFailure.Conflict);
         if (!suspend && !RestorationApproved)

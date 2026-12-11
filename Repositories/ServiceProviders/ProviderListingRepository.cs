@@ -130,7 +130,8 @@ public sealed class ProviderListingRepository
                     IsolationLevel.Serializable,
                     cancellationToken);
 
-            var query = OwnedListings(ownerUserId);
+            // Archived = deleted by an administrator.
+            var query = OwnedListings(ownerUserId).Where(listing => listing.Status != "Archived");
 
             var totalCount = await query.CountAsync(
                 cancellationToken);
@@ -176,7 +177,7 @@ public sealed class ProviderListingRepository
 
         var query = OwnedListings(ownerUserId)
             .Where(listing =>
-                listing.ListingId == listingId);
+                listing.ListingId == listingId && listing.Status != "Archived");
 
         var row = await ProjectListings(query)
             .SingleOrDefaultAsync(cancellationToken);

@@ -27,6 +27,10 @@ public sealed class AdminProvidersController(IAdminProviderService service) : Co
         service.ReviewAsync(User, id, request, ct);
 
     /// <summary>Verification documents the provider uploaded (private; administrators only).</summary>
+    [HttpPost("{id:guid}/status")]
+    public Task<AdminProviderDto> SetStatus(Guid id, [FromBody] AdminProviderStatusRequest request, CancellationToken ct) =>
+        service.SetStatusAsync(User, id, request, ct);
+
     [HttpGet("{id:guid}/documents")]
     public async Task<IReadOnlyList<AdminProviderDocumentDto>> Documents(
         Guid id, [FromServices] AppDbContext db, CancellationToken ct) =>

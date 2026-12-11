@@ -18,7 +18,20 @@ public sealed class AdminProviderQuery
 }
 
 public sealed record AdminProviderDto(Guid ProviderId, string BusinessName, string Status,
-    DateTimeOffset UpdatedAt, byte[] Version);
+    DateTimeOffset UpdatedAt, byte[] Version,
+    Guid? OwnerUserId = null, bool OwnerIsActive = true);
+
+/// <summary>Suspend, reinstate, approve or reopen a provider outside the review queue.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class AdminProviderStatusRequest
+{
+    [Required, RegularExpression("^(Approved|Suspended|ChangesRequested)$")]
+    public required string TargetStatus { get; init; }
+    [Required, StringLength(1000)]
+    public required string Reason { get; init; }
+    [Required, MinLength(8), MaxLength(8)]
+    public required byte[] ExpectedVersion { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AdminProviderReviewRequest

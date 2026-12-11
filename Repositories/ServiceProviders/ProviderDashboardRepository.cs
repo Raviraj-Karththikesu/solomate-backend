@@ -132,7 +132,7 @@ public sealed class ProviderDashboardRepository
 
                 ProfileStatus = profileResult.Status,
 
-                TotalListings = counts.Values.Sum(),
+                TotalListings = counts.Values.Sum() - CountFor("Archived"), // deleted
 
                 DraftListings = CountFor("Draft"),
 
