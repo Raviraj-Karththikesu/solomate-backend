@@ -2,6 +2,7 @@
 using Solo_Mate_backend.Data;
 using Solo_Mate_backend.Interfaces.Repositories;
 using Solo_Mate_backend.Interfaces.Services;
+using Solo_Mate_backend.Services.TripPlanning;
 
 namespace Solo_Mate_backend.Repositories;
 
@@ -36,7 +37,10 @@ public sealed class PublicRouteLocationRepository
 
         if (location is null)
         {
-            return null;
+            // The app's own town list, when the catalogue has no row for it.
+            return PublicTownPoints.Contains(latitude, longitude)
+                ? new PublicRouteWaypoint((double)latitude, (double)longitude)
+                : null;
         }
 
         return new PublicRouteWaypoint(
